@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 
 import { SERIES_DEFINITION_MAP } from "../constants";
+import { createPane, defaultPaneContext } from "../helpers/createPane";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
 import {
@@ -25,9 +26,7 @@ import type {
   BuiltInSeriesType,
   ChartCommonProps,
   ChartContextType,
-  ChartWithPaneState,
   CustomSeriesProps,
-  PaneContextType,
   PanePrimitive,
   PaneProps,
   SeriesProps,
@@ -117,25 +116,19 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
   );
 
   // The chart's own effects read the instance itself: `undefined` until the chart is created.
-  const [instance, setInstance] = createSignal<ChartWithPaneState<IChartApi>>();
+  const [instance, setInstance] = createSignal<IChartApi>();
   // Children read it through `chart`, which waits for the chart (Solid 2's async model) instead of
   // returning `undefined`. Client-only: on the server it stays pending.
-  const chart = createMemo<ChartWithPaneState<IChartApi>>(
-    () => instance() ?? new Promise<never>(() => {}),
-    {
-      ssrSource: "client",
-    },
-  );
+  const chart = createMemo<IChartApi>(() => instance() ?? new Promise<never>(() => {}), {
+    ssrSource: "client",
+  });
 
   onSettled(() => {
     applyRef(_props.ref, chartContainer);
 
     const created = createChart(chartContainer, {
       ...chartOptions,
-    }) as ChartWithPaneState<IChartApi>;
-
-    created.__nextPaneIndex = 1; // 0 is the default pane
-    created.__getNextPaneIndex = () => created.__nextPaneIndex++;
+    });
 
     setInstance(created);
     _props.onCreateChart?.(created);
@@ -219,62 +212,32 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
   );
 };
 
-const PaneContext = createContext<PaneContextType<Time>>({
-  paneIdx: () => 0,
-  panePrimitives: () => [],
-  onPanePrimitivesAttached: () => {},
-  onPanePrimitivesDetached: () => {},
-});
+const PaneContext = createContext(defaultPaneContext<Time>());
 
-const Pane = (props: PaneProps<Time>) => {
-  const { chart } = useTimeChart();
-
-  const _props = mergeDefaults(
-    {
-      primitives: [] as PanePrimitive<Time>[],
-    },
-    props,
-  );
-
-  const paneIdx = createMemo(
-    () => _props.index ?? (chart() as ChartWithPaneState<IChartApi>).__getNextPaneIndex(),
-  );
-  const panePrimitives = () => _props.primitives;
-
-  const onPanePrimitivesAttached = (primitives: PanePrimitive<Time>[]) => {
-    _props.onAttachPrimitives?.(primitives);
-  };
-
-  const onPanePrimitivesDetached = (primitives: PanePrimitive<Time>[]) => {
-    _props.onDetachPrimitives?.(primitives);
-  };
-
-  return (
-    <PaneContext
-      value={{ paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached }}
-    >
-      {props.children}
-    </PaneContext>
-  );
-};
+const Pane = (props: PaneProps<Time>) => (
+  <PaneContext value={createPane(props, useTimeChart().chart)}>{props.children}</PaneContext>
+);
 
 /**
- * Represents an individual pane within a `TimeChart`.
+ * Adds a pane below the existing ones in a `TimeChart`, with its own price scale, for series such as
+ * volume or indicators. Panes stack in the order their `Pane` components appear.
  *
- * If no `index` is provided, the pane index will be automatically assigned and incremented.
- * Each pane hosts its own Y-axis scale, and can be used to render series like volume or indicators
- * separately from the primary chart area.
- *
- * Pane index `0` is reserved for the default pane.
+ * The pane lives as long as the component: while it has no series it takes no height (unless
+ * `preserveEmptyPane`), and keeps its place for the next series.
  *
  * @example
  * ```tsx
- * <TimeChart.Pane>
+ * <TimeChart.Pane stretchFactor={0.5} visible={showVolume()}>
  *   <TimeChart.Series type="Histogram" data={volumeData} />
  * </TimeChart.Pane>
  * ```
  *
- * @param props.index - Optional pane index to explicitly control placement.
+ * @param props.stretchFactor - Height relative to the other panes
+ * @param props.visible - Whether the pane is shown (default: true)
+ * @param props.preserveEmptyPane - Show the pane while it has no series (default: false)
+ * @param props.index - Render into the existing pane at this index (`0` is the default pane)
+ *   instead of adding one
+ * @param props.primitives - Pane primitives
  */
 TimeChart.Pane = Pane;
 

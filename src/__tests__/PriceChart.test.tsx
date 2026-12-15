@@ -2,7 +2,7 @@ import { render, waitFor } from "@solidjs/testing-library";
 import type { SeriesMarker } from "lightweight-charts";
 import type { ISeriesApi } from "lightweight-charts";
 import { createSeriesMarkers } from "lightweight-charts";
-import { createSignal, Errored, flush } from "solid-js";
+import { createSignal, Errored, flush, Show } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import { PriceChart } from "../charts/PriceChart";
@@ -228,6 +228,31 @@ describe("CHART: PriceChart", () => {
     // Verify we have both series types
     expect(seriesInstances[0]).toBeDefined(); // Line series
     expect(seriesInstances[1]).toBeDefined(); // Histogram series
+  });
+
+  test("a Pane applies its pane options, and hides its pane while it is empty", async () => {
+    let chart!: IOptionsChartApi;
+    const [stretchFactor, setStretchFactor] = createSignal(2);
+    const [showSeries, setShowSeries] = createSignal(true);
+
+    render(() => (
+      <PriceChart onCreateChart={(c) => (chart = c)}>
+        <PriceChart.Series type="Line" data={[{ time: 0, value: 100 }]} />
+        <PriceChart.Pane stretchFactor={stretchFactor()}>
+          <Show when={showSeries()}>
+            <PriceChart.Series type="Histogram" data={[{ time: 0, value: 1000 }]} />
+          </Show>
+        </PriceChart.Pane>
+      </PriceChart>
+    ));
+
+    await waitFor(() => expect(chart.panes()[1]?.getStretchFactor()).toBe(2));
+
+    setStretchFactor(0.5);
+    setShowSeries(false);
+    flush();
+    expect(chart.panes()[1]!.getStretchFactor()).toBe(0.5);
+    expect(chart.panes()[1]!.visible()).toBe(false);
   });
 
   test("renders a pane with explicit index", async () => {

@@ -8,7 +8,7 @@
   },
   "imports": {
     "@solidjs/web": "npm:@solidjs/web@^2.0.0",
-    "lightweight-charts": "npm:lightweight-charts@^5.0.0",
+    "lightweight-charts": "npm:lightweight-charts@^5.4.0",
     "solid-js": "npm:solid-js@^2.0.0"
   },
   "publish": {

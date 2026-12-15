@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 
 import { SERIES_DEFINITION_MAP } from "../constants";
+import { createPane, defaultPaneContext } from "../helpers/createPane";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
 import {
@@ -25,10 +26,8 @@ import type {
   BuiltInSeriesType,
   ChartCommonProps,
   ChartContextType,
-  ChartWithPaneState,
   CustomSeriesProps,
   IOptionsChartApi,
-  PaneContextType,
   PanePrimitive,
   PaneProps,
   SeriesProps,
@@ -123,25 +122,19 @@ export const PriceChart = (props: ParentProps<OptionsChartProps>): JSX.Element =
   );
 
   // The chart's own effects read the instance itself: `undefined` until the chart is created.
-  const [instance, setInstance] = createSignal<ChartWithPaneState<IOptionsChartApi>>();
+  const [instance, setInstance] = createSignal<IOptionsChartApi>();
   // Children read it through `chart`, which waits for the chart (Solid 2's async model) instead of
   // returning `undefined`. Client-only: on the server it stays pending.
-  const chart = createMemo<ChartWithPaneState<IOptionsChartApi>>(
-    () => instance() ?? new Promise<never>(() => {}),
-    {
-      ssrSource: "client",
-    },
-  );
+  const chart = createMemo<IOptionsChartApi>(() => instance() ?? new Promise<never>(() => {}), {
+    ssrSource: "client",
+  });
 
   onSettled(() => {
     applyRef(_props.ref, chartContainer);
 
     const created = createOptionsChart(chartContainer, {
       ...chartOptions,
-    }) as ChartWithPaneState<IOptionsChartApi>;
-
-    created.__nextPaneIndex = 1; // 0 is the default pane
-    created.__getNextPaneIndex = () => created.__nextPaneIndex++;
+    });
 
     setInstance(created);
     _props.onCreateChart?.(created);
@@ -225,61 +218,32 @@ export const PriceChart = (props: ParentProps<OptionsChartProps>): JSX.Element =
   );
 };
 
-const PaneContext = createContext<PaneContextType<number>>({
-  paneIdx: () => 0,
-  panePrimitives: () => [],
-  onPanePrimitivesAttached: () => {},
-  onPanePrimitivesDetached: () => {},
-});
+const PaneContext = createContext(defaultPaneContext<number>());
 
-const Pane = (props: PaneProps<number>) => {
-  const { chart } = usePriceChart();
-
-  const _props = mergeDefaults(
-    {
-      primitives: [] as PanePrimitive<number>[],
-    },
-    props,
-  );
-
-  const paneIdx = createMemo(
-    () => _props.index ?? (chart() as ChartWithPaneState<IOptionsChartApi>).__getNextPaneIndex(),
-  );
-  const panePrimitives = () => _props.primitives;
-
-  const onPanePrimitivesAttached = (primitives: PanePrimitive<number>[]) => {
-    _props.onAttachPrimitives?.(primitives);
-  };
-
-  const onPanePrimitivesDetached = (primitives: PanePrimitive<number>[]) => {
-    _props.onDetachPrimitives?.(primitives);
-  };
-
-  return (
-    <PaneContext
-      value={{ paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached }}
-    >
-      {props.children}
-    </PaneContext>
-  );
-};
+const Pane = (props: PaneProps<number>) => (
+  <PaneContext value={createPane(props, usePriceChart().chart)}>{props.children}</PaneContext>
+);
 
 /**
- * Defines a vertical pane within a `PriceChart`.
+ * Adds a pane below the existing ones in a `PriceChart`, with its own price scale, for series such as
+ * volume or indicators. Panes stack in the order their `Pane` components appear.
  *
- * If `index` is not provided, it will automatically increment the pane index per chart instance,
- * starting from `1`. The default pane index is `0`.
- *
- * Each pane receives its own Y-axis and is stacked vertically within the chart layout.
+ * The pane lives as long as the component: while it has no series it takes no height (unless
+ * `preserveEmptyPane`), and keeps its place for the next series.
  *
  * @example
  * ```tsx
- * <PriceChart.Pane>
- *   <PriceChart.Series type="Histogram" data={...} />
+ * <PriceChart.Pane stretchFactor={0.5} visible={showVolume()}>
+ *   <PriceChart.Series type="Histogram" data={volumeData} />
  * </PriceChart.Pane>
  * ```
  *
- * @param props.index - Optional pane index (auto-assigned if omitted)
+ * @param props.stretchFactor - Height relative to the other panes
+ * @param props.visible - Whether the pane is shown (default: true)
+ * @param props.preserveEmptyPane - Show the pane while it has no series (default: false)
+ * @param props.index - Render into the existing pane at this index (`0` is the default pane)
+ *   instead of adding one
+ * @param props.primitives - Pane primitives
  */
 PriceChart.Pane = Pane;
 

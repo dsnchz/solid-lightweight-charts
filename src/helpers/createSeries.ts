@@ -1,6 +1,5 @@
 import {
   createSeriesMarkers,
-  type IChartApiBase,
   type IPaneApi,
   type ISeriesApi,
   type SeriesMarker,
@@ -13,6 +12,7 @@ import type {
   ChartContextType,
   PaneContextType,
   SeriesCommonProps,
+  SeriesHostChart,
   SeriesPrimitive,
 } from "../types";
 import {
@@ -21,9 +21,6 @@ import {
   mergeDefaults,
   throwToBoundary,
 } from "./utils";
-
-/** The chart API a series needs from its host: every chart type satisfies it. */
-type SeriesHostChart<HorzScaleItem> = Omit<IChartApiBase<HorzScaleItem>, "addSeries">;
 
 /**
  * Adds the series to the chart. Each series component supplies its own (`addSeries` with a
@@ -55,7 +52,7 @@ const NON_OPTION_PROPS = new Set<PropertyKey>([
 
 type LiveSeries<T extends SeriesType, HorzScaleItem> = {
   readonly api: ISeriesApi<T, HorzScaleItem>;
-  readonly pane: IPaneApi<HorzScaleItem> | undefined;
+  readonly pane: IPaneApi<HorzScaleItem>;
 };
 
 /**
@@ -69,7 +66,7 @@ type LiveSeries<T extends SeriesType, HorzScaleItem> = {
  *
  * @param props - The series component's props
  * @param chartContext - The parent chart's context
- * @param paneContext - The enclosing pane's context (the default pane outside a `Pane`)
+ * @param paneContext - The enclosing `Pane`'s context (the default pane outside one)
  * @param addSeries - Adds the series to the chart
  */
 export function createSeries<
@@ -83,7 +80,6 @@ export function createSeries<
   addSeries: AddSeries<T, HorzScaleItem, ChartType>,
 ) {
   const { chart, primitives: chartPrimitives } = chartContext;
-  const { paneIdx, panePrimitives } = paneContext;
 
   const _props = mergeDefaults(
     {
@@ -107,19 +103,22 @@ export function createSeries<
   createEffect(
     () => chart(),
     (host) => {
-      const idx = untrack(paneIdx);
+      const pane = paneContext.resolvePane(host);
       const api = addSeries(
         host,
         untrack(() => ({ ...options })),
-        idx,
+        pane.paneIndex(),
       );
+      paneContext.onSeriesAdded();
 
-      _props.onCreateSeries?.(api, idx);
-      setCreated({ api, pane: host.panes()[idx] });
+      _props.onCreateSeries?.(api, pane.paneIndex());
+      setCreated({ api, pane });
 
       return () => {
+        const paneIdx = pane.paneIndex();
         host.removeSeries(api);
-        _props.onRemoveSeries?.(api, untrack(paneIdx));
+        paneContext.onSeriesRemoved();
+        _props.onRemoveSeries?.(api, paneIdx);
       };
     },
   );
@@ -144,11 +143,11 @@ export function createSeries<
   createEffect(
     () => {
       // Pane 0 takes the chart's primitives; any other pane takes its `Pane`'s primitives.
-      const isDefaultPane = paneIdx() === 0;
+      const { isDefaultPane } = paneContext;
       return {
         pane: series().pane,
         isDefaultPane,
-        primitives: isDefaultPane ? chartPrimitives() : panePrimitives(),
+        primitives: isDefaultPane ? chartPrimitives() : paneContext.panePrimitives(),
       };
     },
     {

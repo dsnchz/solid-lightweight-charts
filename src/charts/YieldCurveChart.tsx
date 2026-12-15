@@ -19,6 +19,7 @@ import {
 } from "solid-js";
 
 import { SERIES_DEFINITION_MAP } from "../constants";
+import { createPane, defaultPaneContext } from "../helpers/createPane";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
 import {
@@ -30,9 +31,7 @@ import {
 import type {
   ChartCommonProps,
   ChartContextType,
-  ChartWithPaneState,
   CustomSeriesProps,
-  PaneContextType,
   PanePrimitive,
   PaneProps,
   SeriesProps,
@@ -128,25 +127,19 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
   );
 
   // The chart's own effects read the instance itself: `undefined` until the chart is created.
-  const [instance, setInstance] = createSignal<ChartWithPaneState<IYieldCurveChartApi>>();
+  const [instance, setInstance] = createSignal<IYieldCurveChartApi>();
   // Children read it through `chart`, which waits for the chart (Solid 2's async model) instead of
   // returning `undefined`. Client-only: on the server it stays pending.
-  const chart = createMemo<ChartWithPaneState<IYieldCurveChartApi>>(
-    () => instance() ?? new Promise<never>(() => {}),
-    {
-      ssrSource: "client",
-    },
-  );
+  const chart = createMemo<IYieldCurveChartApi>(() => instance() ?? new Promise<never>(() => {}), {
+    ssrSource: "client",
+  });
 
   onSettled(() => {
     applyRef(_props.ref, chartContainer);
 
     const created = createYieldCurveChart(chartContainer, {
       ...chartOptions,
-    }) as ChartWithPaneState<IYieldCurveChartApi>;
-
-    created.__nextPaneIndex = 1; // 0 is the default pane
-    created.__getNextPaneIndex = () => created.__nextPaneIndex++;
+    });
 
     setInstance(created);
     _props.onCreateChart?.(created);
@@ -230,59 +223,32 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
   );
 };
 
-const PaneContext = createContext<PaneContextType<number>>({
-  paneIdx: () => 0,
-  panePrimitives: () => [],
-  onPanePrimitivesAttached: () => {},
-  onPanePrimitivesDetached: () => {},
-});
+const PaneContext = createContext(defaultPaneContext<number>());
 
-const Pane = (props: PaneProps<number>) => {
-  const { chart } = useYieldCurveChart();
-
-  const _props = mergeDefaults(
-    {
-      primitives: [] as PanePrimitive<number>[],
-    },
-    props,
-  );
-
-  const paneIdx = createMemo(
-    () => _props.index ?? (chart() as ChartWithPaneState<IYieldCurveChartApi>).__getNextPaneIndex(),
-  );
-  const panePrimitives = () => _props.primitives;
-
-  const onPanePrimitivesAttached = (primitives: PanePrimitive<number>[]) => {
-    _props.onAttachPrimitives?.(primitives);
-  };
-
-  const onPanePrimitivesDetached = (primitives: PanePrimitive<number>[]) => {
-    _props.onDetachPrimitives?.(primitives);
-  };
-
-  return (
-    <PaneContext
-      value={{ paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached }}
-    >
-      {props.children}
-    </PaneContext>
-  );
-};
+const Pane = (props: PaneProps<number>) => (
+  <PaneContext value={createPane(props, useYieldCurveChart().chart)}>{props.children}</PaneContext>
+);
 
 /**
- * A vertical pane for the `YieldCurveChart`, used to stack series with separate Y-axes.
+ * Adds a pane below the existing ones in a `YieldCurveChart`, with its own price scale, for series such as
+ * volume or indicators. Panes stack in the order their `Pane` components appear.
  *
- * Pane index `0` is reserved for the default pane. If `index` is omitted,
- * a unique index will be assigned automatically and incremented within the current chart instance.
+ * The pane lives as long as the component: while it has no series it takes no height (unless
+ * `preserveEmptyPane`), and keeps its place for the next series.
  *
  * @example
  * ```tsx
- * <YieldCurveChart.Pane>
- *   <YieldCurveChart.Series type="Histogram" data={...} />
+ * <YieldCurveChart.Pane stretchFactor={0.5} visible={showVolume()}>
+ *   <YieldCurveChart.Series type="Area" data={volumeData} />
  * </YieldCurveChart.Pane>
  * ```
  *
- * @param props.index - Optional explicit pane index.
+ * @param props.stretchFactor - Height relative to the other panes
+ * @param props.visible - Whether the pane is shown (default: true)
+ * @param props.preserveEmptyPane - Show the pane while it has no series (default: false)
+ * @param props.index - Render into the existing pane at this index (`0` is the default pane)
+ *   instead of adding one
+ * @param props.primitives - Pane primitives
  */
 YieldCurveChart.Pane = Pane;
 

@@ -7,8 +7,8 @@ import type {
   SeriesMarker,
   Time,
 } from "lightweight-charts";
-import { createSeriesMarkers } from "lightweight-charts";
-import { createMemo, createSignal, Errored, flush } from "solid-js";
+import { createSeriesMarkers, LineSeries } from "lightweight-charts";
+import { createMemo, createSignal, Errored, flush, Show } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import { TimeChart } from "../charts/TimeChart";
@@ -570,6 +570,273 @@ describe("CHART: TimeChart", () => {
     // Verify onSetData was called
     await waitFor(() => {
       expect(onSetDataMock).toHaveBeenCalled();
+    });
+  });
+
+  describe("Pane", () => {
+    const line = [{ time: "2023-01-01", value: 100 }];
+    const volume = [{ time: "2023-01-01", value: 1000 }];
+    const paneState = (chart: IChartApi) =>
+      chart.panes().map((pane) => ({ series: pane.getSeries().length, visible: pane.visible() }));
+
+    test("applies stretchFactor and visible to its pane, and updates them", async () => {
+      let chart!: IChartApi;
+      const [stretchFactor, setStretchFactor] = createSignal(2);
+      const [visible, setVisible] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane stretchFactor={stretchFactor()} visible={visible()}>
+            <TimeChart.Series type="Histogram" data={volume} />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(chart.panes()[1]?.getStretchFactor()).toBe(2));
+      const mainStretchFactor = chart.panes()[0]!.getStretchFactor();
+
+      setStretchFactor(0.5);
+      setVisible(false);
+      flush();
+
+      const [main, pane] = chart.panes();
+      expect(pane!.getStretchFactor()).toBe(0.5);
+      expect(pane!.visible()).toBe(false);
+      // The default pane is left alone.
+      expect(main!.getStretchFactor()).toBe(mainStretchFactor);
+      expect(main!.visible()).toBe(true);
+
+      setVisible(true);
+      flush();
+      expect(pane!.visible()).toBe(true);
+    });
+
+    test("an empty pane takes no space, and keeps its place for its next series", async () => {
+      let chart!: IChartApi;
+      const [showVolume, setShowVolume] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane stretchFactor={3}>
+            <Show when={showVolume()}>
+              <TimeChart.Series type="Histogram" data={volume} />
+            </Show>
+          </TimeChart.Pane>
+          <TimeChart.Pane>
+            <TimeChart.Series type="Line" data={line} />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() =>
+        expect(paneState(chart)).toEqual([
+          { series: 1, visible: true },
+          { series: 1, visible: true },
+          { series: 1, visible: true },
+        ]),
+      );
+
+      setShowVolume(false);
+      flush();
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 0, visible: false },
+        { series: 1, visible: true },
+      ]);
+
+      // Back in the second pane, not added as a new pane at the bottom.
+      setShowVolume(true);
+      flush();
+      await waitFor(() => expect(paneState(chart)[1]).toEqual({ series: 1, visible: true }));
+      expect(chart.panes()).toHaveLength(3);
+      expect(chart.panes()[1]!.getStretchFactor()).toBe(3);
+    });
+
+    test("preserveEmptyPane shows the pane while it is empty", async () => {
+      let chart!: IChartApi;
+      const [preserve, setPreserve] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane preserveEmptyPane={preserve()} stretchFactor={2} />
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(paneState(chart)[1]).toEqual({ series: 0, visible: true }));
+      expect(chart.panes()[1]!.getStretchFactor()).toBe(2);
+
+      setPreserve(false);
+      flush();
+      expect(paneState(chart)[1]).toEqual({ series: 0, visible: false });
+
+      setPreserve(true);
+      flush();
+      expect(paneState(chart)[1]).toEqual({ series: 0, visible: true });
+    });
+
+    test("removes its pane on unmount, with or without series in it", async () => {
+      let chart!: IChartApi;
+      const [showEmpty, setShowEmpty] = createSignal(true);
+      const [showVolume, setShowVolume] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <Show when={showEmpty()}>
+            <TimeChart.Pane preserveEmptyPane />
+          </Show>
+          <Show when={showVolume()}>
+            <TimeChart.Pane>
+              <TimeChart.Series type="Histogram" data={volume} />
+            </TimeChart.Pane>
+          </Show>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(chart.panes()).toHaveLength(3));
+
+      setShowEmpty(false);
+      flush();
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 1, visible: true },
+      ]);
+
+      setShowVolume(false);
+      flush();
+      expect(paneState(chart)).toEqual([{ series: 1, visible: true }]);
+    });
+
+    test("on unmount, leaves its pane to series added outside the Pane until they go", async () => {
+      let chart!: IChartApi;
+      const [mounted, setMounted] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <Show when={mounted()}>
+            <TimeChart.Pane>
+              <TimeChart.Series type="Histogram" data={volume} />
+            </TimeChart.Pane>
+          </Show>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(chart.panes()).toHaveLength(2));
+      const outsider = chart.addSeries(LineSeries, {}, 1);
+
+      setMounted(false);
+      flush();
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 1, visible: true },
+      ]);
+
+      chart.removeSeries(outsider);
+      expect(paneState(chart)).toEqual([{ series: 1, visible: true }]);
+    });
+
+    test("stacks panes in Pane order, whatever order their series are created in", async () => {
+      let chart!: IChartApi;
+      const created: Record<string, ISeriesApi<"Line">> = {};
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane>
+            {/* Created after the next Pane's series. */}
+            <Show when={true}>
+              <TimeChart.Series
+                type="Line"
+                data={line}
+                onCreateSeries={(s) => (created.first = s)}
+              />
+            </Show>
+          </TimeChart.Pane>
+          <TimeChart.Pane>
+            <TimeChart.Series
+              type="Line"
+              data={line}
+              onCreateSeries={(s) => (created.second = s)}
+            />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(2));
+      expect(created.first!.getPane().paneIndex()).toBe(1);
+      expect(created.second!.getPane().paneIndex()).toBe(2);
+      expect(chart.panes()).toHaveLength(3);
+    });
+
+    test("keeps all of its series in one pane when its index is past the last pane", async () => {
+      let chart!: IChartApi;
+      const onCreateSeries = vi.fn();
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane index={5}>
+            <TimeChart.Series type="Histogram" data={volume} onCreateSeries={onCreateSeries} />
+            <TimeChart.Series type="Line" data={line} onCreateSeries={onCreateSeries} />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(onCreateSeries).toHaveBeenCalledTimes(2));
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 2, visible: true },
+      ]);
+      // Callbacks report the pane the series actually landed in.
+      expect(onCreateSeries.mock.calls.map(([, paneIndex]) => paneIndex)).toEqual([1, 1]);
+    });
+
+    test("adds new series to its own pane after an earlier pane is removed", async () => {
+      let chart!: IChartApi;
+      const [showFirst, setShowFirst] = createSignal(true);
+      const [showSecond, setShowSecond] = createSignal(false);
+      const [showLate, setShowLate] = createSignal(false);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <Show when={showFirst()}>
+            <TimeChart.Pane>
+              <TimeChart.Series type="Line" data={line} />
+            </TimeChart.Pane>
+          </Show>
+          <Show when={showSecond()}>
+            <TimeChart.Pane>
+              <TimeChart.Series type="Histogram" data={volume} />
+              <Show when={showLate()}>
+                <TimeChart.Series type="Line" data={line} />
+              </Show>
+            </TimeChart.Pane>
+          </Show>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(chart.panes()).toHaveLength(2));
+      setShowSecond(true);
+      flush();
+      await waitFor(() => expect(chart.panes()).toHaveLength(3));
+
+      // The second Pane's pane moves up to index 1.
+      setShowFirst(false);
+      flush();
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 1, visible: true },
+      ]);
+
+      setShowLate(true);
+      flush();
+      await waitFor(() => expect(paneState(chart)[1]).toEqual({ series: 2, visible: true }));
+      expect(chart.panes()).toHaveLength(2);
     });
   });
 

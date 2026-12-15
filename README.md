@@ -64,6 +64,7 @@
 - **Solid 2.0** - requires `solid-js` and `@solidjs/web` ^2.0.0. The component API is unchanged.
 - **Async data** - a series' `data` can come straight from an async memo; see [Async Data & Errors](#-async-data--errors).
 - **Reactive event handlers** - changing `onClick`, `onDblClick` or `onCrosshairMove` resubscribes.
+- **Pane options** - `Pane` takes `stretchFactor`, `visible` and `preserveEmptyPane` (Lightweight Charts 5.4). Requires `lightweight-charts` ^5.4.0.
 - For a full list of changes and details, see the [CHANGELOG.md](./CHANGELOG.md).
 
 ## 📆 Installation
@@ -81,7 +82,7 @@ bun install solid-js @solidjs/web lightweight-charts @dschz/solid-lightweight-ch
 >
 > - `solid-js` (^2.0.0)
 > - `@solidjs/web` (^2.0.0)
-> - `lightweight-charts` (>=5.0.0)
+> - `lightweight-charts` (^5.4.0)
 >
 > On Solid 1.x, use the 0.4.x line: `@dschz/solid-lightweight-charts@^0.4.0`.
 
@@ -309,8 +310,8 @@ import { TimeChart } from "@dschz/solid-lightweight-charts";
     onSetMarkers={(markers) => console.log("Markers updated:", markers)}
   />
 
-  {/* Secondary pane with volume */}
-  <TimeChart.Pane>
+  {/* Secondary pane with volume: shorter than the main pane, and hideable */}
+  <TimeChart.Pane stretchFactor={0.33} visible={showVolume()}>
     <TimeChart.Series
       type="Histogram"
       data={volumeData}
@@ -320,6 +321,16 @@ import { TimeChart } from "@dschz/solid-lightweight-charts";
   </TimeChart.Pane>
 </TimeChart>;
 ```
+
+Panes stack in the order their `Pane` components appear, and each `Pane` takes these props:
+
+| Prop                | Default | Description                                                                                                                    |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `stretchFactor`     | -       | Height relative to the other panes: `2` is twice as tall as `1`. Unset, Lightweight Charts sizes it.                           |
+| `visible`           | `true`  | A hidden pane takes no height and keeps its series, stretch factor and place. The last visible pane cannot be hidden.          |
+| `preserveEmptyPane` | `false` | Show the pane while it has no series. By default an empty pane takes no height, and shows again in place once it has a series. |
+| `index`             | -       | Render into the existing pane at this index (`0` is the chart's default pane) instead of adding one.                           |
+| `primitives`        | `[]`    | Pane primitives (see [Pane Primitives](#pane-primitives)).                                                                     |
 
 ### Custom Series
 

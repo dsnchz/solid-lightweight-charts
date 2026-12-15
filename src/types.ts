@@ -4,6 +4,7 @@ import type {
   CustomSeriesOptions,
   IChartApiBase,
   ICustomSeriesPaneView,
+  IPaneApi,
   IPanePrimitive,
   ISeriesApi,
   ISeriesPrimitiveBase,
@@ -18,11 +19,8 @@ import type {
 } from "lightweight-charts";
 import type { Accessor, Component } from "solid-js";
 
-// Special internal type to track the next pane index for chart instances
-export type ChartWithPaneState<T> = T & {
-  __nextPaneIndex: number;
-  __getNextPaneIndex: () => number;
-};
+/** The chart API that series and panes need from their host: every chart type satisfies it. */
+export type SeriesHostChart<HorzScaleItem = Time> = Omit<IChartApiBase<HorzScaleItem>, "addSeries">;
 
 export type IOptionsChartApi = IChartApiBase<number>;
 export type BuiltInSeriesType = Exclude<SeriesType, "Custom">;
@@ -246,7 +244,14 @@ export type CustomSeriesProps<HorzScaleItem = Time> = SeriesCommonProps<"Custom"
 };
 
 export type PaneContextType<HorzScaleItem = Time> = {
-  readonly paneIdx: Accessor<number>;
+  /** Whether series here are in the chart's default pane (index 0), which takes the chart's primitives. */
+  readonly isDefaultPane: boolean;
+  /** The Lightweight Charts pane that series here are added to, created if it does not exist yet. */
+  readonly resolvePane: (chart: SeriesHostChart<HorzScaleItem>) => IPaneApi<HorzScaleItem>;
+  /** Called after a series is added to the pane. */
+  readonly onSeriesAdded: () => void;
+  /** Called after a series is removed from the pane. */
+  readonly onSeriesRemoved: () => void;
   readonly panePrimitives: Accessor<PanePrimitive<HorzScaleItem>[]>;
   readonly onPanePrimitivesAttached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
   readonly onPanePrimitivesDetached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
@@ -257,14 +262,42 @@ export type PaneContextType<HorzScaleItem = Time> = {
  */
 export type PaneProps<HorzScaleItem = Time> = {
   /**
-   * The index of the pane.
+   * The index of an existing pane to render into, such as `0` for the chart's default pane.
+   * Without it (or when no pane has that index yet), the Pane adds its own pane below the
+   * existing ones. Panes stack in the order their `Pane` components appear.
    */
   readonly index?: number;
 
   /**
-   * The children of the pane.
+   * The pane's series (and anything else that renders into it).
    */
-  readonly children: JSX.Element;
+  readonly children?: JSX.Element;
+
+  /**
+   * The pane's height relative to the other panes: a pane with `2` is twice as tall as one with
+   * `1`. Lightweight Charts gives every pane `1` by default.
+   *
+   * @see https://tradingview.github.io/lightweight-charts/docs/api/interfaces/IPaneApi#setstretchfactor
+   */
+  readonly stretchFactor?: number;
+
+  /**
+   * Whether the pane is shown. A hidden pane takes no height and keeps its series, its stretch
+   * factor and its place among the panes. The last visible pane cannot be hidden.
+   *
+   * @default true
+   * @see https://tradingview.github.io/lightweight-charts/docs/api/interfaces/IPaneApi#setvisible
+   */
+  readonly visible?: boolean;
+
+  /**
+   * Whether the pane is shown while it has no series. By default an empty pane takes no height,
+   * and shows again (in the same place) once a series is added to it.
+   *
+   * @default false
+   * @see https://tradingview.github.io/lightweight-charts/docs/api/interfaces/IPaneApi#setpreserveemptypane
+   */
+  readonly preserveEmptyPane?: boolean;
 
   /**
    * The primitives to be used for the pane.
