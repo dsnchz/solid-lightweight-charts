@@ -16,7 +16,7 @@ const generateSolidPresetOptions = (watching: boolean): preset.PresetOptions => 
   cjs: false,
 });
 
-export default defineConfig((config) => {
+export default defineConfig(async (config) => {
   const watching = !!config.watch;
   const solidPresetOptions = generateSolidPresetOptions(watching);
   const parsedOptions = preset.parsePresetOptions(solidPresetOptions, watching);
@@ -25,12 +25,15 @@ export default defineConfig((config) => {
     const packageFields = preset.generatePackageExports(parsedOptions);
     // console.log(`\npackage.json: \n${JSON.stringify(packageFields, null, 2)}\n\n`);
     /* will update ./package.json with the correct export fields */
-    preset.writePackageJson(packageFields);
+    await preset.writePackageJson(packageFields);
   }
 
-  const tsupOptions = preset
-    .generateTsupOptions(parsedOptions)
-    .map((tsupOption) => ({ name: pkg.name, ...tsupOption }));
+  const tsupOptions = preset.generateTsupOptions(parsedOptions).map((tsupOption) => ({
+    name: pkg.name,
+    ...tsupOption,
+    // tsup's dts build injects `baseUrl: "."`, which TypeScript 6 rejects as deprecated.
+    dts: tsupOption.dts ? { compilerOptions: { ignoreDeprecations: "6.0" } } : tsupOption.dts,
+  }));
 
   return tsupOptions;
 });

@@ -30,8 +30,8 @@ const vitestConfig = defineVitestConfig({
     setupFiles: ["./setupTests.ts"],
     exclude: TEST_EXCLUDES,
     coverage: {
-      all: true,
       provider: "istanbul",
+      include: ["src/**/*.{ts,tsx}"],
       exclude: COVERAGE_EXCLUDE,
       thresholds: {
         "100": true,
