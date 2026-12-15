@@ -1,34 +1,21 @@
-import {
-  createChart,
-  createSeriesMarkers,
-  type IChartApi,
-  type ISeriesApi,
-  type SeriesMarker,
-  type Time,
-} from "lightweight-charts";
+import type { JSX } from "@solidjs/web";
+import { createChart, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import {
   createContext,
   createEffect,
   createMemo,
   createSignal,
-  type JSX,
-  mergeProps,
-  onCleanup,
-  onMount,
+  Loading,
+  omit,
+  onSettled,
   type ParentProps,
-  Show,
-  splitProps,
   useContext,
 } from "solid-js";
 
 import { SERIES_DEFINITION_MAP } from "../constants";
-import { createCustomSeries } from "../helpers/createCustomSeries";
+import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
-import {
-  attachPanePrimitives,
-  createSubscriptionEffect,
-  detachPanePrimitives,
-} from "../helpers/utils";
+import { createSubscriptionEffect, mergeDefaults, throwToBoundary } from "../helpers/utils";
 import type {
   BuiltInSeriesType,
   ChartCommonProps,
@@ -38,12 +25,13 @@ import type {
   PaneContextType,
   PanePrimitive,
   PaneProps,
-  SeriesPrimitive,
   SeriesProps,
   TooltipRootProps,
 } from "../types";
 
-const TimeChartContext = createContext<ChartContextType<IChartApi, Time>>();
+// A `null` default, not none: a default-less context throws Solid's own error before
+// `useTimeChart` can throw the library's.
+const TimeChartContext = createContext<ChartContextType<IChartApi, Time> | null>(null);
 
 const useTimeChart = () => {
   const ctx = useContext(TimeChartContext);
@@ -90,7 +78,7 @@ type TimeChartProps = ChartCommonProps<IChartApi, Time> & TimeChartOptions;
 export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
   let chartContainer!: HTMLDivElement;
 
-  const _props = mergeProps(
+  const _props = mergeDefaults(
     {
       autoSize: true,
       width: 0,
@@ -102,7 +90,9 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
     props,
   );
 
-  const [local, options] = splitProps(_props, [
+  // Everything that is not the component's own prop is a Lightweight Charts option.
+  const chartOptions = omit(
+    _props,
     "id",
     "class",
     "ref",
@@ -116,80 +106,110 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
     "onCrosshairMove",
     "onResize",
     "children",
-  ]);
-
-  const [resizeProps, chartOptions] = splitProps(options, [
     "width",
     "height",
     "forceRepaintOnResize",
-  ]);
+  );
 
-  const [chart, setChart] = createSignal<IChartApi>();
+  // The chart's own effects read the instance itself: `undefined` until the chart is created.
+  const [instance, setInstance] = createSignal<ChartWithPaneState<IChartApi>>();
+  // Children read it through `chart`, which waits for the chart (Solid 2's async model) instead of
+  // returning `undefined`. Client-only: on the server it stays pending.
+  const chart = createMemo<ChartWithPaneState<IChartApi>>(
+    () => instance() ?? new Promise<never>(() => {}),
+    {
+      ssrSource: "client",
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     _props.ref?.(chartContainer);
-    const chart = createChart(chartContainer, chartOptions) as ChartWithPaneState<IChartApi>;
 
-    chart.__nextPaneIndex = 1; // 0 is the default pane
-    chart.__getNextPaneIndex = () => chart.__nextPaneIndex++;
+    const created = createChart(chartContainer, {
+      ...chartOptions,
+    }) as ChartWithPaneState<IChartApi>;
 
-    setChart(chart);
+    created.__nextPaneIndex = 1; // 0 is the default pane
+    created.__getNextPaneIndex = () => created.__nextPaneIndex++;
 
-    local.onCreateChart?.(chart);
+    setInstance(created);
+    _props.onCreateChart?.(created);
 
-    createEffect(() => {
-      if (chartOptions.autoSize) return;
-
-      chart.resize(resizeProps.width, resizeProps.height, resizeProps.forceRepaintOnResize);
-      local.onResize?.(resizeProps.width, resizeProps.height);
-    });
-
-    createSubscriptionEffect(chart, ["subscribeClick", "unsubscribeClick"], local.onClick);
-    createSubscriptionEffect(chart, ["subscribeDblClick", "unsubscribeDblClick"], local.onDblClick);
-    createSubscriptionEffect(
-      chart,
-      ["subscribeCrosshairMove", "unsubscribeCrosshairMove"],
-      local.onCrosshairMove,
-    );
-
-    createEffect(() => {
-      chart.applyOptions(chartOptions);
-    });
-
-    onCleanup(() => {
-      chart.remove();
-    });
+    return () => created.remove();
   });
+
+  createEffect(
+    () => {
+      const current = instance();
+      if (!current || chartOptions.autoSize) return;
+      return {
+        chart: current,
+        width: _props.width,
+        height: _props.height,
+        forceRepaint: _props.forceRepaintOnResize,
+      };
+    },
+    {
+      effect: (next) => {
+        if (!next) return;
+        next.chart.resize(next.width, next.height, next.forceRepaint);
+        _props.onResize?.(next.width, next.height);
+      },
+      error: throwToBoundary,
+    },
+  );
+
+  createSubscriptionEffect(instance, ["subscribeClick", "unsubscribeClick"], () => _props.onClick);
+  createSubscriptionEffect(
+    instance,
+    ["subscribeDblClick", "unsubscribeDblClick"],
+    () => _props.onDblClick,
+  );
+  createSubscriptionEffect(
+    instance,
+    ["subscribeCrosshairMove", "unsubscribeCrosshairMove"],
+    () => _props.onCrosshairMove,
+  );
+
+  createEffect(
+    // Spreading reads (and so tracks) every chart option prop.
+    () => ({ chart: instance(), options: { ...chartOptions } }),
+    {
+      effect: ({ chart, options }) => {
+        chart?.applyOptions(options);
+      },
+      error: throwToBoundary,
+    },
+  );
 
   const primitives = () => _props.primitives;
 
   const onChartPrimitivesAttached = (primitives: PanePrimitive<Time>[]) => {
-    local.onPrimitivesAttached?.(primitives);
+    _props.onPrimitivesAttached?.(primitives);
   };
   const onChartPrimitivesDetached = (primitives: PanePrimitive<Time>[]) => {
-    local.onPrimitivesDetached?.(primitives);
+    _props.onPrimitivesDetached?.(primitives);
   };
 
   const classes = () =>
-    local.class ? `solid-lwc-container ${local.class}` : "solid-lwc-container";
+    _props.class ? `solid-lwc-container ${_props.class}` : "solid-lwc-container";
 
   const containerStyle = () => ({
     position: "relative" as const,
-    ...local.style,
+    ..._props.style,
   });
 
   return (
     <>
-      <div id={local.id} class={classes()} style={containerStyle()} ref={chartContainer} />
-      <Show when={chart()}>
-        {(chart) => (
-          <TimeChartContext.Provider
-            value={{ chart, primitives, onChartPrimitivesAttached, onChartPrimitivesDetached }}
-          >
-            {local.children}
-          </TimeChartContext.Provider>
-        )}
-      </Show>
+      <div id={_props.id} class={classes()} style={containerStyle()} ref={chartContainer} />
+      <TimeChartContext
+        value={{ chart, primitives, onChartPrimitivesAttached, onChartPrimitivesDetached }}
+      >
+        {/* Children that read the chart wait for it here. Without this boundary their wait would
+          reach a <Loading> above the chart, whose fallback would replace the chart's container,
+          and the chart could never be created. */}
+        <Loading>{_props.children}</Loading>
+      </TimeChartContext>
     </>
   );
 };
@@ -204,7 +224,7 @@ const PaneContext = createContext<PaneContextType<Time>>({
 const Pane = (props: PaneProps<Time>) => {
   const { chart } = useTimeChart();
 
-  const _props = mergeProps(
+  const _props = mergeDefaults(
     {
       primitives: [] as PanePrimitive<Time>[],
     },
@@ -225,11 +245,11 @@ const Pane = (props: PaneProps<Time>) => {
   };
 
   return (
-    <PaneContext.Provider
+    <PaneContext
       value={{ paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached }}
     >
       {props.children}
-    </PaneContext.Provider>
+    </PaneContext>
   );
 };
 
@@ -254,97 +274,13 @@ const Pane = (props: PaneProps<Time>) => {
 TimeChart.Pane = Pane;
 
 const Series = <T extends BuiltInSeriesType>(props: SeriesProps<T>) => {
-  const {
-    chart,
-    primitives: chartPrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-  } = useTimeChart();
-
-  const { paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached } =
-    useContext(PaneContext);
-
-  const _props = mergeProps(
-    {
-      primitives: [] as SeriesPrimitive<T, Time>[],
-      markers: () => [] as SeriesMarker<Time>[],
-    },
+  createSeries(
     props,
+    useTimeChart(),
+    useContext(PaneContext),
+    (chart, options, paneIdx) =>
+      chart.addSeries(SERIES_DEFINITION_MAP[props.type], options, paneIdx) as ISeriesApi<T>,
   );
-
-  const [local, options] = splitProps(_props, [
-    "data",
-    "primitives",
-    "markers",
-    "onCreateSeries",
-    "onRemoveSeries",
-    "onSetData",
-    "onSetMarkers",
-    "onAttachPrimitives",
-    "onDetachPrimitives",
-  ]);
-
-  onMount(() => {
-    const series = chart().addSeries(
-      SERIES_DEFINITION_MAP[props.type],
-      options,
-      paneIdx(),
-    ) as ISeriesApi<T>;
-    local.onCreateSeries?.(series, paneIdx());
-
-    const seriesPane = chart().panes()[paneIdx()];
-
-    createEffect(() => {
-      series.setData(local.data);
-      local.onSetData?.({ chart: chart(), series, data: local.data });
-
-      const dataMarkers = local.markers(local.data);
-      createSeriesMarkers(series, dataMarkers);
-      local.onSetMarkers?.(dataMarkers);
-    });
-
-    createEffect(() => {
-      // If paneIdx is 0, use the primitives from the chart context, otherwise use the primitives from the pane context
-      const currentPanePrimitives = paneIdx() === 0 ? chartPrimitives() : panePrimitives();
-      const attachCallback = paneIdx() === 0 ? onChartPrimitivesAttached : onPanePrimitivesAttached;
-      const detachCallback = paneIdx() === 0 ? onChartPrimitivesDetached : onPanePrimitivesDetached;
-
-      attachPanePrimitives(currentPanePrimitives, seriesPane);
-      attachCallback(currentPanePrimitives);
-
-      onCleanup(() => {
-        detachPanePrimitives(currentPanePrimitives, seriesPane);
-        detachCallback(currentPanePrimitives);
-      });
-    });
-
-    createEffect(() => {
-      const currentPrimitives = local.primitives;
-
-      for (const primitive of currentPrimitives) {
-        series.attachPrimitive(primitive);
-      }
-
-      local.onAttachPrimitives?.(currentPrimitives);
-
-      onCleanup(() => {
-        for (const primitive of currentPrimitives) {
-          series.detachPrimitive(primitive);
-        }
-
-        local.onDetachPrimitives?.(currentPrimitives);
-      });
-    });
-
-    createEffect(() => {
-      series.applyOptions(options);
-    });
-
-    onCleanup(() => {
-      chart().removeSeries(series);
-      local.onRemoveSeries?.(series, paneIdx());
-    });
-  });
 
   return null;
 };
@@ -368,26 +304,9 @@ const Series = <T extends BuiltInSeriesType>(props: SeriesProps<T>) => {
 TimeChart.Series = Series;
 
 const CustomSeries = (props: CustomSeriesProps<Time>) => {
-  const {
-    chart,
-    primitives: chartPrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-  } = useTimeChart();
-
-  const { paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached } =
-    useContext(PaneContext);
-
-  createCustomSeries(props, {
-    chart,
-    paneIdx,
-    chartPrimitives,
-    panePrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-    onPanePrimitivesAttached,
-    onPanePrimitivesDetached,
-  });
+  createSeries(props, useTimeChart(), useContext(PaneContext), (chart, options, paneIdx) =>
+    chart.addCustomSeries(props.paneView, options, paneIdx),
+  );
 
   return null;
 };

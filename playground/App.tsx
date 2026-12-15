@@ -1,5 +1,6 @@
-import { A, Route, Router } from "@solidjs/router";
-import { For, type JSX, type ParentProps } from "solid-js";
+import { createRouter, useLocation } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
+import { For, type ParentProps } from "solid-js";
 
 import { DynamicExample } from "./pages/DynamicExample";
 import { EventsExample } from "./pages/EventsExample";
@@ -76,16 +77,24 @@ const examples: ExamplePage[] = [
   },
 ];
 
+const Router = createRouter({
+  routes: [
+    { path: "/", component: Home },
+    ...examples.map((example) => ({ path: example.path, component: example.component })),
+  ],
+});
+
 function Navigation() {
+  const location = useLocation();
   const categories = [...new Set(examples.map((ex) => ex.category))];
 
   return (
     <aside class="w-64 bg-gray-800 text-white h-screen fixed left-0 top-0 overflow-y-auto">
       <div class="p-4">
         <h1 class="text-2xl font-bold mb-6">
-          <A href="/" class="hover:text-gray-300">
+          <a href="/" class="hover:text-gray-300">
             Solid Lightweight Charts
-          </A>
+          </a>
         </h1>
         <For each={categories}>
           {(category) => (
@@ -96,13 +105,15 @@ function Navigation() {
               <div class="space-y-1">
                 <For each={examples.filter((ex) => ex.category === category)}>
                   {(example) => (
-                    <A
+                    <a
                       href={example.path}
-                      class="block px-4 py-2 text-sm rounded hover:bg-gray-700 transition-colors"
-                      activeClass="bg-gray-700"
+                      class={[
+                        "block px-4 py-2 text-sm rounded hover:bg-gray-700 transition-colors",
+                        { "bg-gray-700": location.pathname === example.path },
+                      ]}
                     >
                       {example.name}
-                    </A>
+                    </a>
                   )}
                 </For>
               </div>
@@ -124,12 +135,5 @@ function RootLayout(props: ParentProps) {
 }
 
 export const App = () => {
-  return (
-    <Router root={RootLayout}>
-      <Route path="/" component={Home} />
-      <For each={examples}>
-        {(example) => <Route path={example.path} component={example.component} />}
-      </For>
-    </Router>
-  );
+  return <Router>{(props) => <RootLayout>{props.children}</RootLayout>}</Router>;
 };

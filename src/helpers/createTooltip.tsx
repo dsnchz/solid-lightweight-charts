@@ -1,18 +1,17 @@
+import { type JSX, render } from "@solidjs/web";
 import type { MouseEventParams } from "lightweight-charts";
 import {
   type Accessor,
-  batch,
+  createEffect,
   createMemo,
   createSignal,
-  type JSX,
-  mergeProps,
-  onCleanup,
-  onMount,
+  getOwner,
+  runWithOwner,
   Show,
 } from "solid-js";
-import { render } from "solid-js/web";
 
 import type { TooltipChartApi, TooltipProps, TooltipRootProps } from "../types";
+import { mergeDefaults } from "./utils";
 
 /**
  * Creates a tooltip for any Lightweight Charts instance.
@@ -40,7 +39,7 @@ export function createTooltip<HorzScaleItem>(
   chart: Accessor<TooltipChartApi<HorzScaleItem>>,
   props: TooltipRootProps<HorzScaleItem>,
 ) {
-  const _props = mergeProps(
+  const _props = mergeDefaults(
     {
       id: "solid-lwc-tooltip-root",
       style: {} as JSX.CSSProperties,
@@ -52,16 +51,13 @@ export function createTooltip<HorzScaleItem>(
   );
 
   let tooltipRoot!: HTMLDivElement;
+  // The tooltip mounts under this owner: an effect's apply phase has none of its own, and this
+  // one carries the app's context to the tooltip content.
+  const owner = getOwner();
 
   const [visible, setVisible] = createSignal(false);
-  // Initialize with a dummy value - it will be set before the tooltip is ever shown
-  // The tooltip only renders when visible() is true, which only happens after valid data is set
-  const [tooltipProps, setTooltipProps] = createSignal<TooltipProps<HorzScaleItem>>({
-    chart: chart(),
-    seriesData: new Map(),
-    point: { x: -1, y: -1 },
-    time: undefined as unknown as HorzScaleItem,
-  });
+  // Unset until the crosshair first enters the chart; the tooltip renders only once it is set.
+  const [tooltipProps, setTooltipProps] = createSignal<TooltipProps<HorzScaleItem>>();
 
   const onCrosshairMove = (param: MouseEventParams<HorzScaleItem>) => {
     const container = chart().chartElement();
@@ -80,29 +76,28 @@ export function createTooltip<HorzScaleItem>(
       return;
     }
 
-    batch(() => {
-      setVisible(true);
+    // Solid batches these writes: the tooltip never renders with stale props.
+    setVisible(true);
 
-      // At this point, we know point and time are defined due to the out-of-bounds check above
-      setTooltipProps({
-        chart: chart(),
-        seriesData: param.seriesData,
-        point: param.point!,
-        time: param.time!,
-      });
+    // At this point, we know point and time are defined due to the out-of-bounds check above
+    setTooltipProps({
+      chart: chart(),
+      seriesData: param.seriesData,
+      point: param.point!,
+      time: param.time!,
     });
 
     _props.onShow?.();
   };
 
-  const TooltipRoot = () => {
+  const TooltipRoot = (rootProps: { readonly data: TooltipProps<HorzScaleItem> }) => {
     const tooltipPosition = createMemo(() => {
-      let left = (tooltipProps().point?.x ?? 0) + (_props.offset.x ?? 10);
-      let top = (tooltipProps().point?.y ?? 0) + (_props.offset.y ?? 10);
+      let left = rootProps.data.point.x + (_props.offset.x ?? 10);
+      let top = rootProps.data.point.y + (_props.offset.y ?? 10);
 
       // For fixed positioning, convert chart-relative coords to viewport coords
       if (_props.fixed) {
-        const chartRect = chart().chartElement().getBoundingClientRect();
+        const chartRect = rootProps.data.chart.chartElement().getBoundingClientRect();
         left += chartRect.left;
         top += chartRect.top;
       }
@@ -111,39 +106,50 @@ export function createTooltip<HorzScaleItem>(
     });
 
     return (
-      <Show when={visible()}>
-        <div
-          ref={tooltipRoot}
-          id={_props.id}
-          class={_props.class}
-          style={{
-            position: _props.fixed ? "fixed" : "absolute",
-            "pointer-events": "none",
-            "z-index": _props.zIndex,
-            left: `${tooltipPosition().left}px`,
-            top: `${tooltipPosition().top}px`,
-            ..._props.style,
-          }}
-        >
-          {_props.component
-            ? (() => {
-                const Component = _props.component;
-                return <Component {...tooltipProps()} />;
-              })()
-            : _props.children?.(tooltipProps())}
-        </div>
-      </Show>
+      <div
+        ref={tooltipRoot}
+        id={_props.id}
+        class={_props.class}
+        style={{
+          position: _props.fixed ? "fixed" : "absolute",
+          "pointer-events": "none",
+          "z-index": _props.zIndex,
+          left: `${tooltipPosition().left}px`,
+          top: `${tooltipPosition().top}px`,
+          ..._props.style,
+        }}
+      >
+        {_props.component
+          ? (() => {
+              const Component = _props.component;
+              return <Component {...rootProps.data} />;
+            })()
+          : _props.children?.(rootProps.data)}
+      </div>
     );
   };
 
-  onMount(() => {
-    chart().subscribeCrosshairMove(onCrosshairMove);
-    const dispose = render(() => <TooltipRoot />, chart().chartElement());
+  // Mounted into the chart's own element once the chart exists.
+  createEffect(
+    () => chart(),
+    (instance) => {
+      instance.subscribeCrosshairMove(onCrosshairMove);
+      const dispose = runWithOwner(owner, () =>
+        render(
+          () => (
+            <Show when={visible() ? tooltipProps() : undefined}>
+              {(data) => <TooltipRoot data={data()} />}
+            </Show>
+          ),
+          instance.chartElement(),
+        ),
+      );
 
-    onCleanup(() => {
-      chart().unsubscribeCrosshairMove(onCrosshairMove);
-      dispose();
-      tooltipRoot?.remove();
-    });
-  });
+      return () => {
+        instance.unsubscribeCrosshairMove(onCrosshairMove);
+        dispose();
+        tooltipRoot?.remove();
+      };
+    },
+  );
 }

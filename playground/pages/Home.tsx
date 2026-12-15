@@ -1,5 +1,3 @@
-import { A } from "@solidjs/router";
-
 export const Home = () => {
   return (
     <div class="container mx-auto p-8">
@@ -34,12 +32,12 @@ export const Home = () => {
               Time-series charts with date-based X-axis. Perfect for candlestick, line, and volume
               data.
             </p>
-            <A
+            <a
               href="/timechart"
               class="inline-block px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
             >
               View Example
-            </A>
+            </a>
           </div>
         </div>
 
@@ -65,12 +63,12 @@ export const Home = () => {
               Price-based charts with numeric X-axis. Ideal for correlations and price-vs-price
               analysis.
             </p>
-            <A
+            <a
               href="/pricechart"
               class="inline-block px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
             >
               View Example
-            </A>
+            </a>
           </div>
         </div>
 
@@ -96,12 +94,12 @@ export const Home = () => {
               Specialized for yield curves with duration-based X-axis. Perfect for interest rate
               analysis.
             </p>
-            <A
+            <a
               href="/yieldcurve"
               class="inline-block px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 transition-colors"
             >
               View Example
-            </A>
+            </a>
           </div>
         </div>
       </div>
@@ -130,12 +128,12 @@ export const Home = () => {
               support/resistance levels, price alerts, annotations, and custom drawings with the
               Canvas 2D API.
             </p>
-            <A
+            <a
               href="/series-primitives"
               class="inline-block px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition-colors"
             >
               View Primitives Demo
-            </A>
+            </a>
           </div>
         </div>
 
@@ -162,12 +160,12 @@ export const Home = () => {
               watermarks, custom grids, corner badges, and informational elements with full pane
               control.
             </p>
-            <A
+            <a
               href="/pane-primitives"
               class="inline-block px-4 py-2 bg-teal-600 text-white rounded hover:bg-teal-700 transition-colors"
             >
               View Pane Primitives
-            </A>
+            </a>
           </div>
         </div>
 
@@ -193,12 +191,12 @@ export const Home = () => {
               Interactive example demonstrating real-time updates, series lifecycle management, and
               dynamic chart manipulation with proper cleanup and reactive data.
             </p>
-            <A
+            <a
               href="/dynamic"
               class="inline-block px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700 transition-colors"
             >
               View Interactive Demo
-            </A>
+            </a>
           </div>
         </div>
       </div>
@@ -220,12 +218,12 @@ export const Home = () => {
             Monitor memory usage, test large datasets, and learn performance best practices for
             handling high-frequency data updates and memory optimization.
           </p>
-          <A
+          <a
             href="/performance"
             class="inline-block px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
           >
             View Performance Monitor
-          </A>
+          </a>
         </div>
       </div>
 

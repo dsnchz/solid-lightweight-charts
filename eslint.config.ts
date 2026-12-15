@@ -1,8 +1,13 @@
 import js from "@eslint/js";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
-import solid from "eslint-plugin-solid/configs/typescript";
+import solid from "eslint-plugin-solid/configs/v2";
 import globals from "globals";
-import tseslint from "typescript-eslint";
+import tseslint, { type CompatiblePlugin } from "typescript-eslint";
+
+// eslint-plugin-solid types its rules as @typescript-eslint/utils RuleModules, which declare
+// context methods ESLint's own Plugin type no longer has, so the config rejects the plugin as
+// typed. CompatiblePlugin is the type typescript-eslint gives its own plugin for the same reason.
+const solidPlugin: CompatiblePlugin = solid.plugins.solid;
 
 export default tseslint.config(
   {
@@ -36,9 +41,12 @@ export default tseslint.config(
         ...globals.es2022,
       },
     },
-    plugins: solid.plugins,
+    plugins: { solid: solidPlugin },
+    settings: solid.settings,
     rules: {
       ...solid.rules,
+      // As in the plugin's `typescript` config: undefined JSX identifiers are TypeScript's to report.
+      "solid/jsx-no-undef": ["error", { typescriptEnabled: true }],
       "@typescript-eslint/no-non-null-assertion": "off",
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": [

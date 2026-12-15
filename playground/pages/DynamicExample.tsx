@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { type Time } from "lightweight-charts";
-import { createEffect, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { TimeChart } from "../../src";
 
@@ -66,11 +66,12 @@ export const DynamicExample = () => {
   const [volumeData, setVolumeData] = createSignal(generateVolumeData(untrack(dataLength)));
 
   // Real-time data simulation
-  let intervalId: ReturnType<typeof setInterval> | null = null;
+  createEffect(
+    () => ({ enabled: isRealTime(), interval: updateInterval() }),
+    ({ enabled, interval }) => {
+      if (!enabled) return;
 
-  createEffect(() => {
-    if (isRealTime()) {
-      intervalId = setInterval(() => {
+      const intervalId = setInterval(() => {
         const now = Math.floor(Date.now() / 1000) as Time;
 
         // Update main data
@@ -115,19 +116,14 @@ export const DynamicExample = () => {
           };
           return [...prev.slice(-dataLength() + 1), newVolume];
         });
-      }, updateInterval());
-    } else if (intervalId) {
-      clearInterval(intervalId);
-      intervalId = null;
-    }
-  });
+      }, interval);
 
-  onCleanup(() => {
-    if (intervalId) clearInterval(intervalId);
-  });
+      return () => clearInterval(intervalId);
+    },
+  );
 
   // Generate initial data on mount
-  onMount(() => {
+  onSettled(() => {
     regenerateData();
   });
 

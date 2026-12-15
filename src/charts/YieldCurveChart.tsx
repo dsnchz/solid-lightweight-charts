@@ -1,10 +1,9 @@
+import type { JSX } from "@solidjs/web";
 import {
-  createSeriesMarkers,
   createYieldCurveChart,
   type ISeriesApi,
   type IYieldCurveChartApi,
   type SeriesDefinition,
-  type SeriesMarker,
   type YieldCurveSeriesType,
 } from "lightweight-charts";
 import {
@@ -12,24 +11,17 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  type JSX,
-  mergeProps,
-  onCleanup,
-  onMount,
+  Loading,
+  omit,
+  onSettled,
   type ParentProps,
-  Show,
-  splitProps,
   useContext,
 } from "solid-js";
 
 import { SERIES_DEFINITION_MAP } from "../constants";
-import { createCustomSeries } from "../helpers/createCustomSeries";
+import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
-import {
-  attachPanePrimitives,
-  createSubscriptionEffect,
-  detachPanePrimitives,
-} from "../helpers/utils";
+import { createSubscriptionEffect, mergeDefaults, throwToBoundary } from "../helpers/utils";
 import type {
   ChartCommonProps,
   ChartContextType,
@@ -38,12 +30,15 @@ import type {
   PaneContextType,
   PanePrimitive,
   PaneProps,
-  SeriesPrimitive,
   SeriesProps,
   TooltipRootProps,
 } from "../types";
 
-const YieldCurveChartContext = createContext<ChartContextType<IYieldCurveChartApi, number>>();
+// A `null` default, not none: a default-less context throws Solid's own error before
+// `useYieldCurveChart` can throw the library's.
+const YieldCurveChartContext = createContext<ChartContextType<IYieldCurveChartApi, number> | null>(
+  null,
+);
 
 export const useYieldCurveChart = () => {
   const ctx = useContext(YieldCurveChartContext);
@@ -94,7 +89,7 @@ type YieldCurveChartProps = ChartCommonProps<IYieldCurveChartApi, number> & Yiel
 export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.Element => {
   let chartContainer!: HTMLDivElement;
 
-  const _props = mergeProps(
+  const _props = mergeDefaults(
     {
       autoSize: true,
       width: 0,
@@ -106,7 +101,9 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
     props,
   );
 
-  const [local, options] = splitProps(_props, [
+  // Everything that is not the component's own prop is a Lightweight Charts option.
+  const chartOptions = omit(
+    _props,
     "id",
     "class",
     "ref",
@@ -120,84 +117,110 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
     "onCrosshairMove",
     "onResize",
     "children",
-  ]);
-
-  const [resizeProps, chartOptions] = splitProps(options, [
     "width",
     "height",
     "forceRepaintOnResize",
-  ]);
+  );
 
-  const [chart, setChart] = createSignal<IYieldCurveChartApi>();
+  // The chart's own effects read the instance itself: `undefined` until the chart is created.
+  const [instance, setInstance] = createSignal<ChartWithPaneState<IYieldCurveChartApi>>();
+  // Children read it through `chart`, which waits for the chart (Solid 2's async model) instead of
+  // returning `undefined`. Client-only: on the server it stays pending.
+  const chart = createMemo<ChartWithPaneState<IYieldCurveChartApi>>(
+    () => instance() ?? new Promise<never>(() => {}),
+    {
+      ssrSource: "client",
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     _props.ref?.(chartContainer);
 
-    const chart = createYieldCurveChart(
-      chartContainer,
-      chartOptions,
-    ) as ChartWithPaneState<IYieldCurveChartApi>;
+    const created = createYieldCurveChart(chartContainer, {
+      ...chartOptions,
+    }) as ChartWithPaneState<IYieldCurveChartApi>;
 
-    chart.__nextPaneIndex = 1;
-    chart.__getNextPaneIndex = () => chart.__nextPaneIndex++;
+    created.__nextPaneIndex = 1; // 0 is the default pane
+    created.__getNextPaneIndex = () => created.__nextPaneIndex++;
 
-    setChart(chart);
+    setInstance(created);
+    _props.onCreateChart?.(created);
 
-    local.onCreateChart?.(chart);
-
-    createEffect(() => {
-      if (chartOptions.autoSize) return;
-
-      chart.resize(resizeProps.width, resizeProps.height, resizeProps.forceRepaintOnResize);
-      local.onResize?.(resizeProps.width, resizeProps.height);
-    });
-
-    createSubscriptionEffect(chart, ["subscribeClick", "unsubscribeClick"], local.onClick);
-    createSubscriptionEffect(chart, ["subscribeDblClick", "unsubscribeDblClick"], local.onDblClick);
-    createSubscriptionEffect(
-      chart,
-      ["subscribeCrosshairMove", "unsubscribeCrosshairMove"],
-      local.onCrosshairMove,
-    );
-
-    createEffect(() => {
-      chart.applyOptions(chartOptions);
-    });
-
-    onCleanup(() => {
-      chart.remove();
-    });
+    return () => created.remove();
   });
+
+  createEffect(
+    () => {
+      const current = instance();
+      if (!current || chartOptions.autoSize) return;
+      return {
+        chart: current,
+        width: _props.width,
+        height: _props.height,
+        forceRepaint: _props.forceRepaintOnResize,
+      };
+    },
+    {
+      effect: (next) => {
+        if (!next) return;
+        next.chart.resize(next.width, next.height, next.forceRepaint);
+        _props.onResize?.(next.width, next.height);
+      },
+      error: throwToBoundary,
+    },
+  );
+
+  createSubscriptionEffect(instance, ["subscribeClick", "unsubscribeClick"], () => _props.onClick);
+  createSubscriptionEffect(
+    instance,
+    ["subscribeDblClick", "unsubscribeDblClick"],
+    () => _props.onDblClick,
+  );
+  createSubscriptionEffect(
+    instance,
+    ["subscribeCrosshairMove", "unsubscribeCrosshairMove"],
+    () => _props.onCrosshairMove,
+  );
+
+  createEffect(
+    // Spreading reads (and so tracks) every chart option prop.
+    () => ({ chart: instance(), options: { ...chartOptions } }),
+    {
+      effect: ({ chart, options }) => {
+        chart?.applyOptions(options);
+      },
+      error: throwToBoundary,
+    },
+  );
 
   const primitives = () => _props.primitives;
 
   const onChartPrimitivesAttached = (primitives: PanePrimitive<number>[]) => {
-    local.onPrimitivesAttached?.(primitives);
+    _props.onPrimitivesAttached?.(primitives);
   };
   const onChartPrimitivesDetached = (primitives: PanePrimitive<number>[]) => {
-    local.onPrimitivesDetached?.(primitives);
+    _props.onPrimitivesDetached?.(primitives);
   };
 
   const classes = () =>
-    local.class ? `solid-lwc-container ${local.class}` : "solid-lwc-container";
+    _props.class ? `solid-lwc-container ${_props.class}` : "solid-lwc-container";
 
   const containerStyle = () => ({
     position: "relative" as const,
-    ...local.style,
+    ..._props.style,
   });
 
   return (
     <>
-      <div id={local.id} class={classes()} style={containerStyle()} ref={chartContainer} />
-      <Show when={chart()}>
-        {(chart) => (
-          <YieldCurveChartContext.Provider
-            value={{ chart, primitives, onChartPrimitivesAttached, onChartPrimitivesDetached }}
-          >
-            {local.children}
-          </YieldCurveChartContext.Provider>
-        )}
-      </Show>
+      <div id={_props.id} class={classes()} style={containerStyle()} ref={chartContainer} />
+      <YieldCurveChartContext
+        value={{ chart, primitives, onChartPrimitivesAttached, onChartPrimitivesDetached }}
+      >
+        {/* Children that read the chart wait for it here. Without this boundary their wait would
+          reach a <Loading> above the chart, whose fallback would replace the chart's container,
+          and the chart could never be created. */}
+        <Loading>{_props.children}</Loading>
+      </YieldCurveChartContext>
     </>
   );
 };
@@ -212,7 +235,7 @@ const PaneContext = createContext<PaneContextType<number>>({
 const Pane = (props: PaneProps<number>) => {
   const { chart } = useYieldCurveChart();
 
-  const _props = mergeProps(
+  const _props = mergeDefaults(
     {
       primitives: [] as PanePrimitive<number>[],
     },
@@ -233,11 +256,11 @@ const Pane = (props: PaneProps<number>) => {
   };
 
   return (
-    <PaneContext.Provider
+    <PaneContext
       value={{ paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached }}
     >
       {props.children}
-    </PaneContext.Provider>
+    </PaneContext>
   );
 };
 
@@ -259,94 +282,17 @@ const Pane = (props: PaneProps<number>) => {
 YieldCurveChart.Pane = Pane;
 
 const Series = <T extends YieldCurveSeriesType>(props: SeriesProps<T, number>) => {
-  const {
-    chart,
-    primitives: chartPrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-  } = useYieldCurveChart();
-
-  const { paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached } =
-    useContext(PaneContext);
-
-  const _props = mergeProps(
-    {
-      primitives: [] as SeriesPrimitive<T, number>[],
-      markers: () => [] as SeriesMarker<number>[],
-    },
+  createSeries(
     props,
+    useYieldCurveChart(),
+    useContext(PaneContext),
+    (chart, options, paneIdx) =>
+      chart.addSeries(
+        SERIES_DEFINITION_MAP[props.type] as SeriesDefinition<YieldCurveSeriesType>,
+        options,
+        paneIdx,
+      ) as ISeriesApi<T, number>,
   );
-
-  const [local, options] = splitProps(_props, [
-    "data",
-    "markers",
-    "primitives",
-    "onCreateSeries",
-    "onRemoveSeries",
-    "onSetData",
-    "onSetMarkers",
-    "onAttachPrimitives",
-    "onDetachPrimitives",
-  ]);
-
-  onMount(() => {
-    const seriesDef = SERIES_DEFINITION_MAP[props.type] as SeriesDefinition<YieldCurveSeriesType>;
-    const series = chart().addSeries(seriesDef, options, paneIdx()) as ISeriesApi<T, number>;
-    local.onCreateSeries?.(series, paneIdx());
-
-    const seriesPane = chart().panes()[paneIdx()];
-
-    createEffect(() => {
-      series.setData(local.data);
-      local.onSetData?.({ chart: chart(), series, data: local.data });
-
-      const dataMarkers = local.markers(local.data);
-      createSeriesMarkers(series, dataMarkers);
-      local.onSetMarkers?.(dataMarkers);
-    });
-
-    createEffect(() => {
-      // If paneIdx is 0, use the primitives from the chart context, otherwise use the primitives from the pane context
-      const currentPanePrimitives = paneIdx() === 0 ? chartPrimitives() : panePrimitives();
-      const attachCallback = paneIdx() === 0 ? onChartPrimitivesAttached : onPanePrimitivesAttached;
-      const detachCallback = paneIdx() === 0 ? onChartPrimitivesDetached : onPanePrimitivesDetached;
-
-      attachPanePrimitives(currentPanePrimitives, seriesPane);
-      attachCallback(currentPanePrimitives);
-
-      onCleanup(() => {
-        detachPanePrimitives(currentPanePrimitives, seriesPane);
-        detachCallback(currentPanePrimitives);
-      });
-    });
-
-    createEffect(() => {
-      const currentPrimitives = local.primitives;
-
-      for (const primitive of currentPrimitives) {
-        series.attachPrimitive(primitive);
-      }
-
-      local.onAttachPrimitives?.(currentPrimitives);
-
-      onCleanup(() => {
-        for (const primitive of currentPrimitives) {
-          series.detachPrimitive(primitive);
-        }
-
-        local.onDetachPrimitives?.(currentPrimitives);
-      });
-    });
-
-    createEffect(() => {
-      series.applyOptions(options);
-    });
-
-    onCleanup(() => {
-      chart().removeSeries(series);
-      local.onRemoveSeries?.(series, paneIdx());
-    });
-  });
 
   return null;
 };
@@ -372,26 +318,9 @@ const Series = <T extends YieldCurveSeriesType>(props: SeriesProps<T, number>) =
 YieldCurveChart.Series = Series;
 
 const CustomSeries = (props: CustomSeriesProps<number>) => {
-  const {
-    chart,
-    primitives: chartPrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-  } = useYieldCurveChart();
-
-  const { paneIdx, panePrimitives, onPanePrimitivesAttached, onPanePrimitivesDetached } =
-    useContext(PaneContext);
-
-  createCustomSeries(props, {
-    chart,
-    paneIdx,
-    chartPrimitives,
-    panePrimitives,
-    onChartPrimitivesAttached,
-    onChartPrimitivesDetached,
-    onPanePrimitivesAttached,
-    onPanePrimitivesDetached,
-  });
+  createSeries(props, useYieldCurveChart(), useContext(PaneContext), (chart, options, paneIdx) =>
+    chart.addCustomSeries(props.paneView, options, paneIdx),
+  );
 
   return null;
 };

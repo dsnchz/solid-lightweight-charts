@@ -34,26 +34,27 @@
     "url": "https://github.com/dsnchz/solid-lightweight-charts.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/jsr"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
-  "browser": {},
   "types": "./dist/index.d.ts",
-  "typesVersions": {},
   "exports": {
-    "import": {
+    ".": {
       "types": "./dist/index.d.ts",
+      "solid": "./dist/index.jsx",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsup",
-    "build:watch": "tsup --watch",
+    "build": "tsdown",
+    "build:watch": "tsdown --watch",
     "format": "oxfmt --check",
     "format:fix": "oxfmt",
     "lint": "eslint .",
@@ -61,6 +62,7 @@
     "pkg:changeset": "changeset",
     "pkg:version": "changeset version",
     "pkg:publish": "bun run build && changeset publish",
+    "pkg:publish:jsr": "bun run build && bunx jsr publish",
     "serve": "vite preview",
     "start": "vite",
     "test": "vitest run",
@@ -71,8 +73,12 @@
     "@changesets/cli": "3.2.0",
     "@eslint/js": "10.0.1",
     "@napi-rs/canvas": "1.2.1",
-    "@solidjs/router": "0.15.4",
-    "@solidjs/testing-library": "0.8.10",
+    "@solidjs/compiler": "2.0.4",
+    "@solidjs/router": "2.0.1",
+    "@solidjs/signals": "2.0.5",
+    "@solidjs/testing-library": "1.0.0-rc.2",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "2.0.5",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@types/bun": "1.4.5",
@@ -90,19 +96,18 @@
     "lightweight-charts": "5.4.0",
     "oxfmt": "0.83.0",
     "resize-observer-polyfill": "1.5.1",
-    "solid-js": "1.9.21",
+    "solid-js": "2.0.5",
     "tailwindcss": "4.3.5",
-    "tsup": "8.5.1",
-    "tsup-preset-solid": "2.2.0",
+    "tsdown": "0.23.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
     "vite": "8.4.3",
-    "vite-plugin-solid": "2.11.17",
     "vitest": "5.1.2",
     "vitest-canvas-mock": "1.2.0"
   },
   "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
     "lightweight-charts": ">=5.0.0",
-    "solid-js": ">=1.6.0"
+    "solid-js": "^2.0.0"
   }
 }

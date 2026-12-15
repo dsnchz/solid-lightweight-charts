@@ -1,11 +1,11 @@
+import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { defineConfig as defineViteConfig, mergeConfig } from "vite";
-import solidPlugin from "vite-plugin-solid";
 import { configDefaults, defineConfig as defineVitestConfig } from "vitest/config";
 
 const TEST_EXCLUDES = [...configDefaults.exclude, "src/index.tsx", "playground"];
-const COVERAGE_EXCLUDE = [...TEST_EXCLUDES, "**/*.test.{ts,tsx}"];
+const COVERAGE_EXCLUDE = [...TEST_EXCLUDES, "**/*.test.{ts,tsx}", "**/*.test-d.{ts,tsx}"];
 
 const viteConfig = defineViteConfig({
   plugins: [tailwindcss(), solidPlugin()],

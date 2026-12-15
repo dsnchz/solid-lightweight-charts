@@ -1,15 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { type CandlestickData, type LineData, type Time } from "lightweight-charts";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { TimeChart } from "../../src";
 
@@ -124,8 +115,7 @@ export const PerformanceExample = () => {
   // Data state
   const [datasets, setDatasets] = createSignal<Dataset[]>([]);
 
-  // Performance monitoring interval
-  let monitoringInterval: ReturnType<typeof setInterval> | null = null;
+  // Stress test interval
   let stressInterval: ReturnType<typeof setInterval> | null = null;
 
   const generateInitialData = () => {
@@ -202,31 +192,28 @@ export const PerformanceExample = () => {
   };
 
   // Memory monitoring
-  createEffect(() => {
-    if (!monitoringInterval) {
-      monitoringInterval = setInterval(() => {
-        monitor().recordMemoryUsage();
-        setStats(monitor().getStats());
-      }, 500);
-    }
+  onSettled(() => {
+    const monitoringInterval = setInterval(() => {
+      monitor().recordMemoryUsage();
+      setStats(monitor().getStats());
+    }, 500);
+
+    return () => clearInterval(monitoringInterval);
   });
 
   // Stress test control
-  createEffect(() => {
-    if (isStressTest()) {
-      startStressTest();
-    } else {
-      stopStressTest();
-    }
-  });
+  createEffect(
+    () => isStressTest(),
+    (active) => {
+      if (!active) return;
 
-  onCleanup(() => {
-    if (monitoringInterval) clearInterval(monitoringInterval);
-    if (stressInterval) clearInterval(stressInterval);
-  });
+      startStressTest();
+      return stopStressTest;
+    },
+  );
 
   // Generate initial data on mount
-  onMount(() => {
+  onSettled(() => {
     generateInitialData();
   });
 

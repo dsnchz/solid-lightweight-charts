@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import type {
   CustomData,
   CustomSeriesOptions,
@@ -14,7 +15,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import type { Accessor, Component, JSX } from "solid-js";
+import type { Accessor, Component } from "solid-js";
 
 // Special internal type to track the next pane index for chart instances
 export type ChartWithPaneState<T> = T & {

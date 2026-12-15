@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import type { MouseEventParams, Time } from "lightweight-charts";
-import { createSignal, type JSX } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { PriceChart } from "../../src/charts/PriceChart";
 import { TimeChart } from "../../src/charts/TimeChart";

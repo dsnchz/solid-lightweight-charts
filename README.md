@@ -19,12 +19,13 @@
 ## 📋 Table of Contents
 
 - [✨ Features](#-features)
-- [🎉 What's New in v0.4.0](#-whats-new-in-v040)
+- [🎉 What's New in v1.0.0](#-whats-new-in-v100)
 - [📆 Installation](#-installation)
 - [🚀 Quick Usage](#-quick-usage)
   - [TimeChart (Time-based Data)](#timechart-time-based-data)
   - [PriceChart (Numeric X-axis)](#pricechart-numeric-x-axis)
   - [YieldCurveChart (Duration-based)](#yieldcurvechart-duration-based)
+- [⏳ Async Data & Errors](#-async-data--errors)
 - [📏 Chart Sizing & Layout](#-chart-sizing--layout)
   - [Understanding the Component Structure](#understanding-the-component-structure)
   - [How to Size Your Charts](#how-to-size-your-charts)
@@ -58,9 +59,11 @@
 - 🔖 **Core API compatibility** - access underlying `lightweight-charts` APIs when needed
 - 🧹 **Automatic cleanup** and proper lifecycle management
 
-## 🎉 What's New in v0.4.0
+## 🎉 What's New in v1.0.0
 
-- **Custom JSX Tooltips** - Full tooltip support across all chart types (TimeChart, PriceChart, YieldCurveChart) with flexible rendering options using either inline JSX or reusable components
+- **Solid 2.0** - requires `solid-js` and `@solidjs/web` ^2.0.0. The component API is unchanged.
+- **Async data** - a series' `data` can come straight from an async memo; see [Async Data & Errors](#-async-data--errors).
+- **Reactive event handlers** - changing `onClick`, `onDblClick` or `onCrosshairMove` resubscribes.
 - For a full list of changes and details, see the [CHANGELOG.md](./CHANGELOG.md).
 
 ## 📆 Installation
@@ -68,16 +71,19 @@
 Install via your favorite package manager:
 
 ```bash
-npm install solid-js lightweight-charts @dschz/solid-lightweight-charts
-pnpm install solid-js lightweight-charts @dschz/solid-lightweight-charts
-yarn install solid-js lightweight-charts @dschz/solid-lightweight-charts
-bun install solid-js lightweight-charts @dschz/solid-lightweight-charts
+npm install solid-js @solidjs/web lightweight-charts @dschz/solid-lightweight-charts
+pnpm install solid-js @solidjs/web lightweight-charts @dschz/solid-lightweight-charts
+yarn install solid-js @solidjs/web lightweight-charts @dschz/solid-lightweight-charts
+bun install solid-js @solidjs/web lightweight-charts @dschz/solid-lightweight-charts
 ```
 
 > These are **peer dependencies**, so they must be installed manually:
 >
-> - `solid-js`
-> - `lightweight-charts`
+> - `solid-js` (^2.0.0)
+> - `@solidjs/web` (^2.0.0)
+> - `lightweight-charts` (>=5.0.0)
+>
+> On Solid 1.x, use the 0.4.x line: `@dschz/solid-lightweight-charts@^0.4.0`.
 
 ## 🚀 Quick Usage
 
@@ -135,6 +141,24 @@ import { YieldCurveChart } from "@dschz/solid-lightweight-charts";
   />
 </YieldCurveChart>;
 ```
+
+## ⏳ Async Data & Errors
+
+Props follow Solid 2's async model. A series' `data` can come straight from an async memo:
+
+```tsx
+const prices = createMemo(() => fetchPrices(symbol()));
+
+<Errored fallback={(error) => <p>Failed to load: {String(error())}</p>}>
+  <TimeChart>
+    <TimeChart.Series type="Candlestick" data={prices()} />
+  </TimeChart>
+</Errored>;
+```
+
+- The chart and its series are created right away; `data` is applied when it resolves. On a refetch the series keeps its current data until the new data lands.
+- A rejected value goes to the nearest `<Errored>` boundary.
+- Children of a chart mount immediately and wait for the chart only where they use it, so series, panes and tooltips never see an uncreated chart.
 
 ## 📏 Chart Sizing & Layout
 

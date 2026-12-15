@@ -1,7 +1,14 @@
 import { render, waitFor } from "@solidjs/testing-library";
-import type { IChartApi, SeriesMarker, Time } from "lightweight-charts";
+import type {
+  IChartApi,
+  ISeriesApi,
+  MouseEventHandler,
+  MouseEventParams,
+  SeriesMarker,
+  Time,
+} from "lightweight-charts";
 import { createSeriesMarkers } from "lightweight-charts";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal, Errored, flush } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import { TimeChart } from "../charts/TimeChart";
@@ -17,9 +24,15 @@ describe("CHART: TimeChart", () => {
   });
 
   test("throws when series is rendered outside of chart", async () => {
-    expect(() => render(() => <TimeChart.Series type="Line" data={[]} />)).toThrow(
-      "[solid-lightweight-charts] No parent TimeChart component found!",
-    );
+    const { findByText } = render(() => (
+      <Errored fallback={(error) => <p>{(error() as Error).message}</p>}>
+        <TimeChart.Series type="Line" data={[]} />
+      </Errored>
+    ));
+
+    expect(
+      await findByText("[solid-lightweight-charts] No parent TimeChart component found!"),
+    ).toBeInTheDocument();
   });
 
   test("applies custom class and style", () => {
@@ -83,6 +96,8 @@ describe("CHART: TimeChart", () => {
     expect(_timeChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_timeChart!.resize).not.toHaveBeenCalled();
   });
@@ -112,6 +127,8 @@ describe("CHART: TimeChart", () => {
     expect(_timeChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_timeChart!.resize).toHaveBeenCalledWith(1000, 500, false);
     expect(onResizeMock).toHaveBeenCalledWith(1000, 500);
@@ -147,21 +164,187 @@ describe("CHART: TimeChart", () => {
       { time: "2023-01-01", value: 100 },
       { time: "2023-01-02", value: 105 },
     ]);
+    let series: ISeriesApi<"Line"> | undefined;
 
     render(() => (
       <TimeChart>
-        <TimeChart.Series type="Line" data={data()} />
+        <TimeChart.Series type="Line" data={data()} onCreateSeries={(s) => (series = s)} />
       </TimeChart>
     ));
 
-    // Update data after initial render
-    await waitFor(() => {
-      setData([
+    // The update must reach a series that already exists, not the one created with it.
+    await waitFor(() => expect(series?.data()).toHaveLength(2));
+
+    setData([
+      { time: "2023-01-01", value: 100 },
+      { time: "2023-01-02", value: 105 },
+      { time: "2023-01-03", value: 110 },
+    ]);
+
+    await waitFor(() =>
+      expect(series!.data()).toEqual([
         { time: "2023-01-01", value: 100 },
         { time: "2023-01-02", value: 105 },
         { time: "2023-01-03", value: 110 },
-      ]);
+      ]),
+    );
+  });
+
+  test("applies async series data once it resolves", async () => {
+    let resolveData!: (data: { time: string; value: number }[]) => void;
+    let series: ISeriesApi<"Line"> | undefined;
+
+    render(() => {
+      const data = createMemo(
+        () => new Promise<{ time: string; value: number }[]>((resolve) => (resolveData = resolve)),
+      );
+
+      return (
+        <TimeChart>
+          <TimeChart.Series type="Line" data={data()} onCreateSeries={(s) => (series = s)} />
+        </TimeChart>
+      );
     });
+
+    // The series exists while its data is still pending, and holds none yet.
+    await waitFor(() => expect(series).toBeDefined());
+    expect(series!.data()).toEqual([]);
+
+    resolveData([
+      { time: "2023-01-01", value: 100 },
+      { time: "2023-01-02", value: 105 },
+    ]);
+
+    await waitFor(() =>
+      expect(series!.data()).toEqual([
+        { time: "2023-01-01", value: 100 },
+        { time: "2023-01-02", value: 105 },
+      ]),
+    );
+  });
+
+  test("keeps the current series data while refetched data is pending", async () => {
+    type Point = { time: string; value: number };
+    const resolvers: ((data: Point[]) => void)[] = [];
+    let series: ISeriesApi<"Line"> | undefined;
+    let setSymbol!: (symbol: string) => void;
+
+    render(() => {
+      const [symbol, set] = createSignal("A");
+      setSymbol = set;
+      const data = createMemo(() => {
+        symbol();
+        return new Promise<Point[]>((resolve) => resolvers.push(resolve));
+      });
+
+      return (
+        <TimeChart>
+          <TimeChart.Series type="Line" data={data()} onCreateSeries={(s) => (series = s)} />
+        </TimeChart>
+      );
+    });
+
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    resolvers[0]!([{ time: "2023-01-01", value: 100 }]);
+    await waitFor(() => expect(series?.data()).toEqual([{ time: "2023-01-01", value: 100 }]));
+
+    setSymbol("B");
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    // The refetch is pending: the series still shows the first result, not an empty chart.
+    expect(series!.data()).toEqual([{ time: "2023-01-01", value: 100 }]);
+
+    resolvers[1]!([{ time: "2023-01-02", value: 200 }]);
+    await waitFor(() => expect(series!.data()).toEqual([{ time: "2023-01-02", value: 200 }]));
+  });
+
+  test("routes a rejected async data prop to the nearest <Errored>", async () => {
+    const { findByText } = render(() => {
+      const data = createMemo(() =>
+        Promise.reject<{ time: string; value: number }[]>(new Error("data failed")),
+      );
+
+      return (
+        <Errored fallback={(error) => <p>caught: {(error() as Error).message}</p>}>
+          <TimeChart>
+            <TimeChart.Series type="Line" data={data()} />
+          </TimeChart>
+        </Errored>
+      );
+    });
+
+    expect(await findByText("caught: data failed")).toBeInTheDocument();
+  });
+
+  test("an explicit undefined prop falls back to its default", async () => {
+    // Conditional props (`markers={show() ? fn : undefined}`) must behave as if omitted.
+    let chart: IChartApi | undefined;
+    let series: ISeriesApi<"Line"> | undefined;
+
+    render(() => (
+      <TimeChart autoSize={undefined} onCreateChart={(c) => (chart = c)}>
+        <TimeChart.Series
+          type="Line"
+          data={[{ time: "2023-01-01", value: 100 }]}
+          primitives={undefined}
+          markers={undefined}
+          onCreateSeries={(s) => (series = s)}
+        />
+      </TimeChart>
+    ));
+
+    await waitFor(() => expect(series?.data()).toEqual([{ time: "2023-01-01", value: 100 }]));
+    expect(chart!.options().autoSize).toBe(true);
+  });
+
+  test("shows the tooltip at the crosshair and hides it outside the chart", async () => {
+    let crosshairMove: MouseEventHandler<Time> | undefined;
+    const onShow = vi.fn();
+    const onHide = vi.fn();
+
+    const { findByText, queryByText } = render(() => (
+      <TimeChart
+        onCreateChart={(chart) => {
+          // jsdom has no layout: give the chart element a size for the bounds check.
+          Object.defineProperties(chart.chartElement(), {
+            clientWidth: { value: 400 },
+            clientHeight: { value: 300 },
+          });
+          const subscribe = chart.subscribeCrosshairMove.bind(chart);
+          vi.spyOn(chart, "subscribeCrosshairMove").mockImplementation((handler) => {
+            crosshairMove = handler;
+            subscribe(handler);
+          });
+        }}
+      >
+        <TimeChart.Series type="Line" data={[{ time: "2023-01-01", value: 100 }]} />
+        <TimeChart.Tooltip onShow={onShow} onHide={onHide}>
+          {({ time, point }) => (
+            <span>
+              tooltip {String(time)} at {point.x},{point.y}
+            </span>
+          )}
+        </TimeChart.Tooltip>
+      </TimeChart>
+    ));
+
+    await waitFor(() => expect(crosshairMove).toBeDefined());
+
+    crosshairMove!({
+      time: "2023-01-01",
+      point: { x: 10, y: 20 },
+      seriesData: new Map(),
+    } as unknown as MouseEventParams<Time>);
+
+    const tooltip = await findByText("tooltip 2023-01-01 at 10,20");
+    // Default offset is 8px right and below the crosshair.
+    expect(tooltip.parentElement!.style.left).toBe("18px");
+    expect(tooltip.parentElement!.style.top).toBe("28px");
+    expect(onShow).toHaveBeenCalledTimes(1);
+
+    crosshairMove!({ seriesData: new Map() } as unknown as MouseEventParams<Time>);
+
+    await waitFor(() => expect(queryByText(/^tooltip /)).toBeNull());
+    expect(onHide).toHaveBeenCalledTimes(1);
   });
 
   test("renders multiple series", async () => {

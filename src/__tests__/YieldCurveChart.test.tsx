@@ -1,7 +1,7 @@
 import { render, waitFor } from "@solidjs/testing-library";
-import type { IYieldCurveChartApi, SeriesMarker } from "lightweight-charts";
+import type { ISeriesApi, IYieldCurveChartApi, SeriesMarker } from "lightweight-charts";
 import { createSeriesMarkers } from "lightweight-charts";
-import { createSignal } from "solid-js";
+import { createSignal, Errored, flush } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import { YieldCurveChart } from "../charts/YieldCurveChart";
@@ -17,9 +17,15 @@ describe("CHART: YieldCurveChart", () => {
   });
 
   test("throws when series is rendered outside of chart", async () => {
-    expect(() => render(() => <YieldCurveChart.Series type="Line" data={[]} />)).toThrow(
-      "[solid-lightweight-charts] No parent YieldCurveChart component found!",
-    );
+    const { findByText } = render(() => (
+      <Errored fallback={(error) => <p>{(error() as Error).message}</p>}>
+        <YieldCurveChart.Series type="Line" data={[]} />
+      </Errored>
+    ));
+
+    expect(
+      await findByText("[solid-lightweight-charts] No parent YieldCurveChart component found!"),
+    ).toBeInTheDocument();
   });
 
   test("applies custom class and style", () => {
@@ -85,6 +91,8 @@ describe("CHART: YieldCurveChart", () => {
     expect(_yieldCurveChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_yieldCurveChart!.resize).toHaveBeenCalledWith(1000, 500, false);
     expect(onResizeMock).toHaveBeenCalledWith(1000, 500);
@@ -113,6 +121,8 @@ describe("CHART: YieldCurveChart", () => {
     expect(_yieldCurveChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_yieldCurveChart!.resize).not.toHaveBeenCalled();
   });
@@ -145,26 +155,35 @@ describe("CHART: YieldCurveChart", () => {
   });
 
   test("updates series data when props change", async () => {
-    // YieldCurveChart uses numeric time values
+    // YieldCurveChart uses numeric time values (months)
     const [data, setData] = createSignal([
-      { time: 0, value: 2.5 }, // 0M
-      { time: 12, value: 3.0 }, // 12M
+      { time: 0, value: 2.5 },
+      { time: 12, value: 3.0 },
     ]);
+    let series: ISeriesApi<"Line", number> | undefined;
 
     render(() => (
       <YieldCurveChart>
-        <YieldCurveChart.Series type="Line" data={data()} />
+        <YieldCurveChart.Series type="Line" data={data()} onCreateSeries={(s) => (series = s)} />
       </YieldCurveChart>
     ));
 
-    // Update data after initial render
-    await waitFor(() => {
-      setData([
-        { time: 0, value: 2.5 }, // 0M
-        { time: 12, value: 3.0 }, // 12M
-        { time: 60, value: 3.5 }, // 5Y
-      ]);
-    });
+    // The update must reach a series that already exists, not the one created with it.
+    await waitFor(() => expect(series?.data()).toHaveLength(2));
+
+    setData([
+      { time: 0, value: 2.5 },
+      { time: 12, value: 3.0 },
+      { time: 60, value: 3.5 },
+    ]);
+
+    await waitFor(() =>
+      expect(series!.data()).toEqual([
+        { time: 0, value: 2.5 },
+        { time: 12, value: 3.0 },
+        { time: 60, value: 3.5 },
+      ]),
+    );
   });
 
   test("renders multiple series", async () => {

@@ -2,7 +2,7 @@ import { render, waitFor } from "@solidjs/testing-library";
 import type { SeriesMarker } from "lightweight-charts";
 import type { ISeriesApi } from "lightweight-charts";
 import { createSeriesMarkers } from "lightweight-charts";
-import { createSignal } from "solid-js";
+import { createSignal, Errored, flush } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 
 import { PriceChart } from "../charts/PriceChart";
@@ -19,9 +19,15 @@ describe("CHART: PriceChart", () => {
   });
 
   test("throws when series is rendered outside of chart", async () => {
-    expect(() =>
-      render(() => <PriceChart.Series type="Line" data={[{ time: 0, value: 100 }]} />),
-    ).toThrow("[solid-lightweight-charts] No parent PriceChart component found!");
+    const { findByText } = render(() => (
+      <Errored fallback={(error) => <p>{(error() as Error).message}</p>}>
+        <PriceChart.Series type="Line" data={[{ time: 0, value: 100 }]} />
+      </Errored>
+    ));
+
+    expect(
+      await findByText("[solid-lightweight-charts] No parent PriceChart component found!"),
+    ).toBeInTheDocument();
   });
 
   test("applies custom class and style", () => {
@@ -85,6 +91,8 @@ describe("CHART: PriceChart", () => {
     expect(_priceChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_priceChart!.resize).not.toHaveBeenCalled();
   });
@@ -114,6 +122,8 @@ describe("CHART: PriceChart", () => {
     expect(_priceChart!).toBeDefined();
 
     setDimensions({ width: 1000, height: 500 });
+    // Solid 2 applies writes on the next flush; drain it to assert synchronously.
+    flush();
 
     expect(_priceChart!.resize).toHaveBeenCalledWith(1000, 500, false);
     expect(onResizeMock).toHaveBeenCalledWith(1000, 500);
@@ -149,14 +159,16 @@ describe("CHART: PriceChart", () => {
       { time: 0, value: 100 },
       { time: 1, value: 105 },
     ]);
-
-    const onSetDataMock = vi.fn();
+    let series: ISeriesApi<"Line", number> | undefined;
 
     render(() => (
       <PriceChart>
-        <PriceChart.Series type="Line" data={data()} onSetData={onSetDataMock} />
+        <PriceChart.Series type="Line" data={data()} onCreateSeries={(s) => (series = s)} />
       </PriceChart>
     ));
+
+    // The update must reach a series that already exists, not the one created with it.
+    await waitFor(() => expect(series?.data()).toHaveLength(2));
 
     setData([
       { time: 0, value: 100 },
@@ -164,17 +176,13 @@ describe("CHART: PriceChart", () => {
       { time: 2, value: 110 },
     ]);
 
-    await waitFor(() => {
-      expect(onSetDataMock).toHaveBeenCalledWith({
-        chart: expect.any(Object),
-        series: expect.any(Object),
-        data: [
-          { time: 0, value: 100 },
-          { time: 1, value: 105 },
-          { time: 2, value: 110 },
-        ],
-      });
-    });
+    await waitFor(() =>
+      expect(series!.data()).toEqual([
+        { time: 0, value: 100 },
+        { time: 1, value: 105 },
+        { time: 2, value: 110 },
+      ]),
+    );
   });
 
   test("renders a pane with series", async () => {
