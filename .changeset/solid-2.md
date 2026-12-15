@@ -9,5 +9,7 @@ Solid 2.0. This release requires `solid-js` ^2.0.0 and `@solidjs/web` ^2.0.0 (bo
 - A rejected async prop goes to the nearest `<Errored>` boundary.
 - `onClick`, `onDblClick` and `onCrosshairMove` are reactive: changing the handler unsubscribes the old one and subscribes the new one (they were read once, at mount).
 - `Tooltip` content renders under the chart's owner, so context from the app (theme, i18n, stores) is available inside it.
+- The chart `ref` prop takes any Solid ref: a variable (`ref={el}`), a callback, or an array of them (it was typed as a callback only).
+- `Tooltip` `seriesData` values are typed on the chart's horizontal scale (`MouseEventParams<HorzScaleItem>["seriesData"]`): on `PriceChart` and `YieldCurveChart` their `time` is a `number`, not a `Time`.
 - An explicit `undefined` prop still falls back to its default (`primitives={show() ? [p] : undefined}` behaves as if omitted).
 - Package: a `solid` export condition ships a JSX-preserved build, so Solid-aware bundlers (SolidStart, `@solidjs/vite-plugin`) compile it for their own target. JSR now publishes the compiled build instead of `.tsx` source, which JSR does not compile.

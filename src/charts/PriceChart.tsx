@@ -15,7 +15,12 @@ import {
 import { SERIES_DEFINITION_MAP } from "../constants";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
-import { createSubscriptionEffect, mergeDefaults, throwToBoundary } from "../helpers/utils";
+import {
+  applyRef,
+  createSubscriptionEffect,
+  mergeDefaults,
+  throwToBoundary,
+} from "../helpers/utils";
 import type {
   BuiltInSeriesType,
   ChartCommonProps,
@@ -52,7 +57,7 @@ type OptionsChartOptions = NonNullable<Parameters<typeof createOptionsChart>[1]>
  *
  * Includes chart lifecycle callbacks and responsive sizing behavior.
  *
- * @property ref - Optional DOM element ref callback
+ * @property ref - Optional ref to the chart container (a variable, a callback, or an array of them)
  * @property onCreateChart - Callback invoked with the chart instance after creation
  * @property onResize - Callback triggered on manual resize (only if `autoSize: false`)
  */
@@ -129,7 +134,7 @@ export const PriceChart = (props: ParentProps<OptionsChartProps>): JSX.Element =
   );
 
   onSettled(() => {
-    _props.ref?.(chartContainer);
+    applyRef(_props.ref, chartContainer);
 
     const created = createOptionsChart(chartContainer, {
       ...chartOptions,

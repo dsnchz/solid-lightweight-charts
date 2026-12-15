@@ -35,6 +35,24 @@ describe("CHART: TimeChart", () => {
     ).toBeInTheDocument();
   });
 
+  test("passes the chart container to a variable ref and to every ref in an array", () => {
+    let variableRef: HTMLDivElement | undefined;
+    const arrayRefs: HTMLDivElement[] = [];
+
+    render(() => (
+      <>
+        <TimeChart id="variable-ref" ref={variableRef} />
+        <TimeChart
+          id="array-ref"
+          ref={[(el: HTMLDivElement) => arrayRefs.push(el), [(el) => arrayRefs.push(el)]]}
+        />
+      </>
+    ));
+
+    expect(variableRef?.id).toBe("variable-ref");
+    expect(arrayRefs.map((el) => el.id)).toEqual(["array-ref", "array-ref"]);
+  });
+
   test("applies custom class and style", () => {
     const { container } = render(() => (
       <TimeChart class="custom-class" style={{ width: "500px" }} />

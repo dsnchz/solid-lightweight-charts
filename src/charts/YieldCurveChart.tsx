@@ -21,7 +21,12 @@ import {
 import { SERIES_DEFINITION_MAP } from "../constants";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
-import { createSubscriptionEffect, mergeDefaults, throwToBoundary } from "../helpers/utils";
+import {
+  applyRef,
+  createSubscriptionEffect,
+  mergeDefaults,
+  throwToBoundary,
+} from "../helpers/utils";
 import type {
   ChartCommonProps,
   ChartContextType,
@@ -56,7 +61,7 @@ type YieldCurveChartOptions = NonNullable<Parameters<typeof createYieldCurveChar
  * Props for the `YieldCurveChart` component, extending Lightweight Charts'
  * `createYieldCurveChart` configuration with chart lifecycle hooks.
  *
- * @property ref - Optional DOM element ref for the chart container.
+ * @property ref - Optional ref to the chart container (a variable, a callback, or an array of them).
  * @property onCreateChart - Callback invoked after the chart instance is created.
  * @property onResize - Callback triggered when the chart is manually resized (if `autoSize: false`).
  */
@@ -134,7 +139,7 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
   );
 
   onSettled(() => {
-    _props.ref?.(chartContainer);
+    applyRef(_props.ref, chartContainer);
 
     const created = createYieldCurveChart(chartContainer, {
       ...chartOptions,

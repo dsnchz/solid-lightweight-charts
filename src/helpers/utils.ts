@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import type { IChartApiBase, IPaneApi, MouseEventHandler, Time } from "lightweight-charts";
 import { type Accessor, createEffect, type Merge, merge } from "solid-js";
 
@@ -101,4 +102,16 @@ export const createSubscriptionEffect = <HorzScaleItem = Time>(
     },
     error: throwToBoundary,
   });
+};
+
+/**
+ * Hands `el` to a component's `ref` prop. Solid compiles a variable ref (`ref={el}`) to a
+ * callback, so at runtime a ref is a callback or a (possibly nested) array of them.
+ */
+export const applyRef = <T>(ref: JSX.Ref<T>, el: T) => {
+  if (Array.isArray(ref)) {
+    for (const entry of ref) applyRef(entry, el);
+  } else if (typeof ref === "function") {
+    (ref as (el: T) => void)(el);
+  }
 };

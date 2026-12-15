@@ -15,7 +15,12 @@ import {
 import { SERIES_DEFINITION_MAP } from "../constants";
 import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
-import { createSubscriptionEffect, mergeDefaults, throwToBoundary } from "../helpers/utils";
+import {
+  applyRef,
+  createSubscriptionEffect,
+  mergeDefaults,
+  throwToBoundary,
+} from "../helpers/utils";
 import type {
   BuiltInSeriesType,
   ChartCommonProps,
@@ -50,7 +55,7 @@ type TimeChartOptions = NonNullable<Parameters<typeof createChart>[1]>;
  *
  * In addition to the standard Lightweight Charts options, it supports:
  *
- * - `ref`: optional access to the chart's container DOM element
+ * - `ref`: optional ref to the chart's container element (a variable, a callback, or an array of them)
  * - `onCreateChart`: callback when the chart instance is created
  * - `onResize`: callback after a manual resize (if `autoSize` is false)
  */
@@ -123,7 +128,7 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
   );
 
   onSettled(() => {
-    _props.ref?.(chartContainer);
+    applyRef(_props.ref, chartContainer);
 
     const created = createChart(chartContainer, {
       ...chartOptions,

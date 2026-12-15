@@ -8,6 +8,7 @@ import type {
   ISeriesApi,
   ISeriesPrimitiveBase,
   MouseEventHandler,
+  MouseEventParams,
   SeriesAttachedParameter,
   SeriesDataItemTypeMap,
   SeriesMarker,
@@ -63,9 +64,10 @@ export type ChartCommonProps<T, HorzScaleItem = Time> = {
   readonly forceRepaintOnResize?: boolean;
 
   /**
-   * The ref of the chart container.
+   * The ref of the chart container: a variable, a callback, or an array of them. Called once
+   * the container is mounted, before the chart is created inside it.
    */
-  readonly ref?: (el: HTMLDivElement) => void;
+  readonly ref?: JSX.Ref<HTMLDivElement>;
 
   /**
    * Callback function that is called when the chart is created.
@@ -284,10 +286,6 @@ export type PaneProps<HorzScaleItem = Time> = {
   readonly onDetachPrimitives?: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
 };
 
-type SeriesDataValue<T extends SeriesType = SeriesType, HorzScaleItem = Time> =
-  | SeriesDataItemTypeMap[T]
-  | { time: HorzScaleItem };
-
 /**
  * The position of the cursor relative to the chart's top-left corner.
  */
@@ -327,11 +325,11 @@ export type TooltipProps<HorzScaleItem = Time> = {
   /** Time/horizontal axis value at the cursor position */
   readonly time: HorzScaleItem;
 
-  /** Map of series to their data values at the cursor position */
-  readonly seriesData: Map<
-    ISeriesApi<SeriesType, HorzScaleItem>,
-    SeriesDataValue<SeriesType, HorzScaleItem>
-  >;
+  /**
+   * Map of series to their data point at the cursor position, on the chart's horizontal scale.
+   * Series without a point there (or with only whitespace) are absent.
+   */
+  readonly seriesData: MouseEventParams<HorzScaleItem>["seriesData"];
 };
 
 /**
