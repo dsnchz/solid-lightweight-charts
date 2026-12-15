@@ -25,11 +25,8 @@ export type SeriesHostChart<HorzScaleItem = Time> = Omit<IChartApiBase<HorzScale
 export type IOptionsChartApi = IChartApiBase<number>;
 export type BuiltInSeriesType = Exclude<SeriesType, "Custom">;
 
-export type ChartContextType<T, HorzScaleItem = Time> = {
+export type ChartContextType<T> = {
   readonly chart: Accessor<T>;
-  readonly primitives: Accessor<PanePrimitive<HorzScaleItem>[]>;
-  readonly onChartPrimitivesAttached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
-  readonly onChartPrimitivesDetached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
 };
 
 /**
@@ -244,17 +241,12 @@ export type CustomSeriesProps<HorzScaleItem = Time> = SeriesCommonProps<"Custom"
 };
 
 export type PaneContextType<HorzScaleItem = Time> = {
-  /** Whether series here are in the chart's default pane (index 0), which takes the chart's primitives. */
-  readonly isDefaultPane: boolean;
-  /** The Lightweight Charts pane that series here are added to, created if it does not exist yet. */
+  /** The Lightweight Charts pane that series here are added to, joined if need be. */
   readonly resolvePane: (chart: SeriesHostChart<HorzScaleItem>) => IPaneApi<HorzScaleItem>;
   /** Called after a series is added to the pane. */
   readonly onSeriesAdded: () => void;
   /** Called after a series is removed from the pane. */
   readonly onSeriesRemoved: () => void;
-  readonly panePrimitives: Accessor<PanePrimitive<HorzScaleItem>[]>;
-  readonly onPanePrimitivesAttached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
-  readonly onPanePrimitivesDetached: (primitives: PanePrimitive<HorzScaleItem>[]) => void;
 };
 
 /**
@@ -262,9 +254,9 @@ export type PaneContextType<HorzScaleItem = Time> = {
  */
 export type PaneProps<HorzScaleItem = Time> = {
   /**
-   * The index of an existing pane to render into, such as `0` for the chart's default pane.
-   * Without it (or when no pane has that index yet), the Pane adds its own pane below the
-   * existing ones. Panes stack in the order their `Pane` components appear.
+   * Places the pane explicitly. Panes stack in the order their `Pane` components appear in JSX;
+   * Panes with an `index` are ordered by it among themselves, and Panes with the same `index`
+   * share one pane. `0` is the chart's default pane. Read once, when the Pane mounts.
    */
   readonly index?: number;
 

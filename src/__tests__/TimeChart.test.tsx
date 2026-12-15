@@ -772,6 +772,251 @@ describe("CHART: TimeChart", () => {
       expect(chart.panes()).toHaveLength(3);
     });
 
+    /** Renders a Line series that records which pane it lands in under `name`. */
+    const tracked = (created: Record<string, ISeriesApi<"Line">>, name: string) => (
+      <TimeChart.Series type="Line" data={line} onCreateSeries={(s) => (created[name] = s)} />
+    );
+    const paneOf = (created: Record<string, ISeriesApi<"Line">>) =>
+      Object.fromEntries(
+        Object.entries(created).map(([name, series]) => [name, series.getPane().paneIndex()]),
+      );
+
+    test("a Pane inside <Show> takes its place in JSX order", async () => {
+      const created: Record<string, ISeriesApi<"Line">> = {};
+
+      render(() => (
+        <TimeChart>
+          {tracked(created, "main")}
+          <Show when={true}>
+            <TimeChart.Pane>{tracked(created, "first")}</TimeChart.Pane>
+          </Show>
+          <TimeChart.Pane>{tracked(created, "second")}</TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(3));
+      expect(paneOf(created)).toEqual({ main: 0, first: 1, second: 2 });
+    });
+
+    test("a Pane that mounts later is inserted at its place in JSX order", async () => {
+      let chart!: IChartApi;
+      const created: Record<string, ISeriesApi<"Line">> = {};
+      const [showFirst, setShowFirst] = createSignal(false);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          {tracked(created, "main")}
+          <Show when={showFirst()}>
+            <TimeChart.Pane>{tracked(created, "first")}</TimeChart.Pane>
+          </Show>
+          <TimeChart.Pane>{tracked(created, "second")}</TimeChart.Pane>
+          <TimeChart.Pane>{tracked(created, "third")}</TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(3));
+      setShowFirst(true);
+      flush();
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(4));
+      expect(paneOf(created)).toEqual({ main: 0, first: 1, second: 2, third: 3 });
+      expect(chart.panes()).toHaveLength(4);
+    });
+
+    test("Panes with an index are ordered by it among themselves", async () => {
+      const created: Record<string, ISeriesApi<"Line">> = {};
+
+      render(() => (
+        <TimeChart>
+          {tracked(created, "main")}
+          <TimeChart.Pane>{tracked(created, "a")}</TimeChart.Pane>
+          <TimeChart.Pane index={3}>{tracked(created, "three")}</TimeChart.Pane>
+          <TimeChart.Pane>{tracked(created, "b")}</TimeChart.Pane>
+          <TimeChart.Pane index={2}>{tracked(created, "two")}</TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(5));
+      // The indexed Panes swap slots; the others keep theirs.
+      expect(paneOf(created)).toEqual({ main: 0, a: 1, two: 2, b: 3, three: 4 });
+    });
+
+    test("Panes with the same index share one pane, kept until the last unmounts", async () => {
+      let chart!: IChartApi;
+      const created: Record<string, ISeriesApi<"Line">> = {};
+      const [showLater, setShowLater] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          {tracked(created, "main")}
+          <TimeChart.Pane index={1} stretchFactor={2}>
+            {tracked(created, "early")}
+          </TimeChart.Pane>
+          <Show when={showLater()}>
+            <TimeChart.Pane index={1}>{tracked(created, "later")}</TimeChart.Pane>
+          </Show>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(3));
+      expect(paneOf(created)).toEqual({ main: 0, early: 1, later: 1 });
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 2, visible: true },
+      ]);
+
+      setShowLater(false);
+      flush();
+      expect(paneState(chart)).toEqual([
+        { series: 1, visible: true },
+        { series: 1, visible: true },
+      ]);
+      expect(chart.panes()[1]!.getStretchFactor()).toBe(2);
+    });
+
+    test("a shared pane is hidden by any of its Panes", async () => {
+      let chart!: IChartApi;
+      const [hidden, setHidden] = createSignal(false);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane index={1}>
+            <TimeChart.Series type="Line" data={line} />
+          </TimeChart.Pane>
+          <TimeChart.Pane index={1} visible={!hidden()}>
+            <TimeChart.Series type="Line" data={line} />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(paneState(chart)[1]).toEqual({ series: 2, visible: true }));
+
+      setHidden(true);
+      flush();
+      expect(paneState(chart)[1]).toEqual({ series: 2, visible: false });
+    });
+
+    test("a shared pane follows its remaining Panes when the first one unmounts", async () => {
+      const created: Record<string, ISeriesApi<"Line">> = {};
+      const [showTop, setShowTop] = createSignal(true);
+
+      render(() => (
+        <TimeChart>
+          {tracked(created, "main")}
+          <Show when={showTop()}>
+            <TimeChart.Pane index={1}>{tracked(created, "top")}</TimeChart.Pane>
+          </Show>
+          <TimeChart.Pane>{tracked(created, "middle")}</TimeChart.Pane>
+          <TimeChart.Pane index={1}>{tracked(created, "bottom")}</TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(4));
+      expect(paneOf(created)).toEqual({ main: 0, top: 1, bottom: 1, middle: 2 });
+
+      setShowTop(false);
+      flush();
+      delete created.top;
+      expect(paneOf(created)).toEqual({ main: 0, middle: 1, bottom: 2 });
+    });
+
+    test("index={0} renders into the default pane", async () => {
+      let chart!: IChartApi;
+      const created: Record<string, ISeriesApi<"Line">> = {};
+      const watermark = { updateAllViews: vi.fn(), paneViews: vi.fn(() => []), attached: vi.fn() };
+      const [show, setShow] = createSignal(true);
+
+      render(() => (
+        <TimeChart onCreateChart={(c) => (chart = c)}>
+          {tracked(created, "main")}
+          <TimeChart.Pane>{tracked(created, "below")}</TimeChart.Pane>
+          <Show when={show()}>
+            <TimeChart.Pane index={0} visible={false} primitives={[watermark]}>
+              {tracked(created, "overlay")}
+            </TimeChart.Pane>
+          </Show>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(3));
+      expect(paneOf(created)).toEqual({ main: 0, overlay: 0, below: 1 });
+      expect(watermark.attached).toHaveBeenCalledTimes(1);
+      expect(chart.panes()[0]!.visible()).toBe(false);
+
+      // The default pane is shown again once no Pane hides it.
+      setShow(false);
+      flush();
+      expect(chart.panes()[0]!.visible()).toBe(true);
+    });
+  });
+
+  describe("pane primitives", () => {
+    const line = [{ time: "2023-01-01", value: 100 }];
+    const primitive = () => ({
+      updateAllViews: vi.fn(),
+      paneViews: vi.fn(() => []),
+      attached: vi.fn(),
+      detached: vi.fn(),
+    });
+
+    test("a Pane attaches its primitives once, however many series it has", async () => {
+      const watermark = primitive();
+      const onAttachPrimitives = vi.fn();
+      const onDetachPrimitives = vi.fn();
+      const [showSecond, setShowSecond] = createSignal(true);
+
+      render(() => (
+        <TimeChart>
+          <TimeChart.Series type="Line" data={line} />
+          <TimeChart.Pane
+            primitives={[watermark]}
+            onAttachPrimitives={onAttachPrimitives}
+            onDetachPrimitives={onDetachPrimitives}
+          >
+            <TimeChart.Series type="Line" data={line} />
+            <Show when={showSecond()}>
+              <TimeChart.Series type="Line" data={line} />
+            </Show>
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(watermark.attached).toHaveBeenCalled());
+
+      // Removing one of the pane's series leaves the pane's primitives alone.
+      setShowSecond(false);
+      flush();
+
+      expect(watermark.attached).toHaveBeenCalledTimes(1);
+      expect(onAttachPrimitives).toHaveBeenCalledTimes(1);
+      expect(watermark.detached).not.toHaveBeenCalled();
+      expect(onDetachPrimitives).not.toHaveBeenCalled();
+    });
+
+    test("primitives attach to panes without series", async () => {
+      const chartWatermark = primitive();
+      const paneWatermark = primitive();
+
+      render(() => (
+        <TimeChart primitives={[chartWatermark]}>
+          <TimeChart.Pane preserveEmptyPane primitives={[paneWatermark]} />
+        </TimeChart>
+      ));
+
+      await waitFor(() => {
+        expect(chartWatermark.attached).toHaveBeenCalledTimes(1);
+        expect(paneWatermark.attached).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
+  describe("Pane (index)", () => {
+    const line = [{ time: "2023-01-01", value: 100 }];
+    const volume = [{ time: "2023-01-01", value: 1000 }];
+    const paneState = (chart: IChartApi) =>
+      chart.panes().map((pane) => ({ series: pane.getSeries().length, visible: pane.visible() }));
+
     test("keeps all of its series in one pane when its index is past the last pane", async () => {
       let chart!: IChartApi;
       const onCreateSeries = vi.fn();

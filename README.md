@@ -322,15 +322,15 @@ import { TimeChart } from "@dschz/solid-lightweight-charts";
 </TimeChart>;
 ```
 
-Panes stack in the order their `Pane` components appear, and each `Pane` takes these props:
+Panes stack in the order their `Pane` components appear in JSX, including Panes that mount later (inside `<Show>`, say). Each `Pane` takes these props:
 
-| Prop                | Default | Description                                                                                                                    |
-| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `stretchFactor`     | -       | Height relative to the other panes: `2` is twice as tall as `1`. Unset, Lightweight Charts sizes it.                           |
-| `visible`           | `true`  | A hidden pane takes no height and keeps its series, stretch factor and place. The last visible pane cannot be hidden.          |
-| `preserveEmptyPane` | `false` | Show the pane while it has no series. By default an empty pane takes no height, and shows again in place once it has a series. |
-| `index`             | -       | Render into the existing pane at this index (`0` is the chart's default pane) instead of adding one.                           |
-| `primitives`        | `[]`    | Pane primitives (see [Pane Primitives](#pane-primitives)).                                                                     |
+| Prop                | Default | Description                                                                                                                                                           |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stretchFactor`     | -       | Height relative to the other panes: `2` is twice as tall as `1`. Unset, Lightweight Charts sizes it.                                                                  |
+| `visible`           | `true`  | A hidden pane takes no height and keeps its series, stretch factor and place. The last visible pane cannot be hidden.                                                 |
+| `preserveEmptyPane` | `false` | Show the pane while it has no series. By default an empty pane takes no height, and shows again in place once it has a series.                                        |
+| `index`             | -       | Orders the pane explicitly: Panes with an `index` are sorted by it among themselves, and Panes with the same `index` share one pane. `0` is the chart's default pane. |
+| `primitives`        | `[]`    | Pane primitives (see [Pane Primitives](#pane-primitives)).                                                                                                            |
 
 ### Custom Series
 

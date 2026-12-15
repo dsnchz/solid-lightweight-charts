@@ -1,6 +1,5 @@
 import {
   createSeriesMarkers,
-  type IPaneApi,
   type ISeriesApi,
   type SeriesMarker,
   type SeriesPartialOptionsMap,
@@ -15,12 +14,7 @@ import type {
   SeriesHostChart,
   SeriesPrimitive,
 } from "../types";
-import {
-  attachPanePrimitives,
-  detachPanePrimitives,
-  mergeDefaults,
-  throwToBoundary,
-} from "./utils";
+import { mergeDefaults, throwToBoundary } from "./utils";
 
 /**
  * Adds the series to the chart. Each series component supplies its own (`addSeries` with a
@@ -52,13 +46,12 @@ const NON_OPTION_PROPS = new Set<PropertyKey>([
 
 type LiveSeries<T extends SeriesType, HorzScaleItem> = {
   readonly api: ISeriesApi<T, HorzScaleItem>;
-  readonly pane: IPaneApi<HorzScaleItem>;
 };
 
 /**
  * Manages a series' lifecycle on any Lightweight Charts instance (TimeChart, PriceChart,
  * YieldCurveChart), for built-in and custom series alike: creation and removal, data and
- * markers, series and pane primitives, and options.
+ * markers, series primitives, and options.
  *
  * The series is added once the chart exists and removed when the component is disposed. Data,
  * markers, primitives and options are applied to the live series whenever their props change.
@@ -75,11 +68,11 @@ export function createSeries<
   ChartType extends SeriesHostChart<HorzScaleItem>,
 >(
   props: SeriesCommonProps<T, HorzScaleItem>,
-  chartContext: ChartContextType<ChartType, HorzScaleItem>,
+  chartContext: ChartContextType<ChartType>,
   paneContext: PaneContextType<HorzScaleItem>,
   addSeries: AddSeries<T, HorzScaleItem, ChartType>,
 ) {
-  const { chart, primitives: chartPrimitives } = chartContext;
+  const { chart } = chartContext;
 
   const _props = mergeDefaults(
     {
@@ -112,7 +105,7 @@ export function createSeries<
       paneContext.onSeriesAdded();
 
       _props.onCreateSeries?.(api, pane.paneIndex());
-      setCreated({ api, pane });
+      setCreated({ api });
 
       return () => {
         const paneIdx = pane.paneIndex();
@@ -135,37 +128,6 @@ export function createSeries<
 
         createSeriesMarkers(api, markers);
         _props.onSetMarkers?.(markers);
-      },
-      error: throwToBoundary,
-    },
-  );
-
-  createEffect(
-    () => {
-      // Pane 0 takes the chart's primitives; any other pane takes its `Pane`'s primitives.
-      const { isDefaultPane } = paneContext;
-      return {
-        pane: series().pane,
-        isDefaultPane,
-        primitives: isDefaultPane ? chartPrimitives() : paneContext.panePrimitives(),
-      };
-    },
-    {
-      effect: ({ pane, isDefaultPane, primitives }) => {
-        const onAttached = isDefaultPane
-          ? chartContext.onChartPrimitivesAttached
-          : paneContext.onPanePrimitivesAttached;
-        const onDetached = isDefaultPane
-          ? chartContext.onChartPrimitivesDetached
-          : paneContext.onPanePrimitivesDetached;
-
-        attachPanePrimitives(primitives, pane);
-        onAttached(primitives);
-
-        return () => {
-          detachPanePrimitives(primitives, pane);
-          onDetached(primitives);
-        };
       },
       error: throwToBoundary,
     },

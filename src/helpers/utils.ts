@@ -39,29 +39,35 @@ export const throwToBoundary = (error: unknown): never => {
   throw error;
 };
 
-export const detachPanePrimitives = <HorzScaleItem = Time>(
-  primitives: PanePrimitive<HorzScaleItem>[],
-  pane?: IPaneApi<HorzScaleItem>,
+/**
+ * Attaches pane primitives to a pane, and detaches them when they change, when the pane changes,
+ * or on disposal.
+ *
+ * @param pane - The pane, or `undefined` until there is one
+ * @param primitives - The primitives to attach
+ * @param onAttached - Called after the primitives are attached
+ * @param onDetached - Called after the primitives are detached
+ */
+export const createPanePrimitivesEffect = <HorzScaleItem = Time>(
+  pane: Accessor<IPaneApi<HorzScaleItem> | undefined>,
+  primitives: Accessor<PanePrimitive<HorzScaleItem>[]>,
+  onAttached: (primitives: PanePrimitive<HorzScaleItem>[]) => void,
+  onDetached: (primitives: PanePrimitive<HorzScaleItem>[]) => void,
 ) => {
-  if (!pane) return;
+  createEffect(
+    () => ({ pane: pane(), primitives: primitives() }),
+    ({ pane, primitives }) => {
+      if (!pane) return;
 
-  for (const primitive of primitives) {
-    pane.detachPrimitive(primitive);
-  }
-};
+      for (const primitive of primitives) pane.attachPrimitive(primitive);
+      onAttached(primitives);
 
-export const attachPanePrimitives = <HorzScaleItem = Time>(
-  primitives: PanePrimitive<HorzScaleItem>[],
-  pane?: IPaneApi<HorzScaleItem>,
-) => {
-  if (!pane) return;
-
-  // Detach the primitives from the pane before attaching them again
-  detachPanePrimitives(primitives, pane);
-
-  for (const primitive of primitives) {
-    pane.attachPrimitive(primitive);
-  }
+      return () => {
+        for (const primitive of primitives) pane.detachPrimitive(primitive);
+        onDetached(primitives);
+      };
+    },
+  );
 };
 
 type ChartSubscriptionMethod<HorzScaleItem = Time> = keyof Pick<

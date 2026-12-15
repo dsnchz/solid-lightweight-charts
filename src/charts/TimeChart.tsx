@@ -18,6 +18,7 @@ import { createSeries } from "../helpers/createSeries";
 import { createTooltip } from "../helpers/createTooltip";
 import {
   applyRef,
+  createPanePrimitivesEffect,
   createSubscriptionEffect,
   mergeDefaults,
   throwToBoundary,
@@ -35,7 +36,7 @@ import type {
 
 // A `null` default, not none: a default-less context throws Solid's own error before
 // `useTimeChart` can throw the library's.
-const TimeChartContext = createContext<ChartContextType<IChartApi, Time> | null>(null);
+const TimeChartContext = createContext<ChartContextType<IChartApi> | null>(null);
 
 const useTimeChart = () => {
   const ctx = useContext(TimeChartContext);
@@ -180,14 +181,13 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
     },
   );
 
-  const primitives = () => _props.primitives;
-
-  const onChartPrimitivesAttached = (primitives: PanePrimitive<Time>[]) => {
-    _props.onPrimitivesAttached?.(primitives);
-  };
-  const onChartPrimitivesDetached = (primitives: PanePrimitive<Time>[]) => {
-    _props.onPrimitivesDetached?.(primitives);
-  };
+  // The chart's primitives go to its default pane, with or without series in it.
+  createPanePrimitivesEffect(
+    () => instance()?.panes()[0],
+    () => _props.primitives,
+    (primitives) => _props.onPrimitivesAttached?.(primitives),
+    (primitives) => _props.onPrimitivesDetached?.(primitives),
+  );
 
   const classes = () =>
     _props.class ? `solid-lwc-container ${_props.class}` : "solid-lwc-container";
@@ -200,9 +200,7 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
   return (
     <>
       <div id={_props.id} class={classes()} style={containerStyle()} ref={chartContainer} />
-      <TimeChartContext
-        value={{ chart, primitives, onChartPrimitivesAttached, onChartPrimitivesDetached }}
-      >
+      <TimeChartContext value={{ chart }}>
         {/* Children that read the chart wait for it here. Without this boundary their wait would
           reach a <Loading> above the chart, whose fallback would replace the chart's container,
           and the chart could never be created. */}
@@ -214,13 +212,21 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
 
 const PaneContext = createContext(defaultPaneContext<Time>());
 
-const Pane = (props: PaneProps<Time>) => (
-  <PaneContext value={createPane(props, useTimeChart().chart)}>{props.children}</PaneContext>
-);
+const Pane = (props: PaneProps<Time>) => {
+  const pane = createPane(props, useTimeChart().chart);
+
+  return (
+    <PaneContext value={pane.context}>
+      {pane.marker}
+      {props.children}
+    </PaneContext>
+  );
+};
 
 /**
  * Adds a pane below the existing ones in a `TimeChart`, with its own price scale, for series such as
- * volume or indicators. Panes stack in the order their `Pane` components appear.
+ * volume or indicators. Panes stack in the order their `Pane` components appear in JSX, even
+ * when one mounts later (inside `<Show>`, say).
  *
  * The pane lives as long as the component: while it has no series it takes no height (unless
  * `preserveEmptyPane`), and keeps its place for the next series.
@@ -235,8 +241,8 @@ const Pane = (props: PaneProps<Time>) => (
  * @param props.stretchFactor - Height relative to the other panes
  * @param props.visible - Whether the pane is shown (default: true)
  * @param props.preserveEmptyPane - Show the pane while it has no series (default: false)
- * @param props.index - Render into the existing pane at this index (`0` is the default pane)
- *   instead of adding one
+ * @param props.index - Orders the pane explicitly: indexed Panes are sorted by it among
+ *   themselves, and Panes with the same index share one pane (`0` is the default pane)
  * @param props.primitives - Pane primitives
  */
 TimeChart.Pane = Pane;

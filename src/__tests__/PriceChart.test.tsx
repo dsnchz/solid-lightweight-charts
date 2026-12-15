@@ -255,6 +255,37 @@ describe("CHART: PriceChart", () => {
     expect(chart.panes()[1]!.visible()).toBe(false);
   });
 
+  test("Panes stack in JSX order, including a Pane inside <Show>", async () => {
+    const paneOf: Record<string, () => number> = {};
+    const track = (name: string) => (series: ISeriesApi<"Line", number>) =>
+      (paneOf[name] = () => series.getPane().paneIndex());
+
+    render(() => (
+      <PriceChart>
+        <Show when={true}>
+          <PriceChart.Pane>
+            <PriceChart.Series
+              type="Line"
+              data={[{ time: 0, value: 1 }]}
+              onCreateSeries={track("first")}
+            />
+          </PriceChart.Pane>
+        </Show>
+        <PriceChart.Pane>
+          <PriceChart.Series
+            type="Line"
+            data={[{ time: 0, value: 1 }]}
+            onCreateSeries={track("second")}
+          />
+        </PriceChart.Pane>
+      </PriceChart>
+    ));
+
+    await waitFor(() => expect(Object.keys(paneOf)).toHaveLength(2));
+    expect(paneOf.first!()).toBe(1);
+    expect(paneOf.second!()).toBe(2);
+  });
+
   test("renders a pane with explicit index", async () => {
     const { container } = render(() => (
       <PriceChart>
