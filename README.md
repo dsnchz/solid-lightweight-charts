@@ -34,6 +34,7 @@
   - [Common Patterns](#common-patterns)
 - [📊 Chart Examples](#chart-examples)
   - [Multiple Panes and Markers](#multiple-panes-and-markers)
+  - [Tooltips](#tooltips)
   - [Custom Series](#custom-series)
   - [Series Primitives](#series-primitives)
   - [Pane Primitives](#pane-primitives)
@@ -333,6 +334,29 @@ Panes stack in the order their `Pane` components appear in JSX, including Panes 
 | `preserveEmptyPane` | `false` | Show the pane while it has no series. By default an empty pane takes no height, and shows again in place once it has a series.                                        |
 | `index`             | -       | Orders the pane explicitly: Panes with an `index` are sorted by it among themselves, and Panes with the same `index` share one pane. `0` is the chart's default pane. |
 | `primitives`        | `[]`    | Pane primitives (see [Pane Primitives](#pane-primitives)).                                                                                                            |
+
+### Tooltips
+
+`Tooltip` renders JSX at the crosshair, inside the chart, and hides it when the crosshair leaves the chart. It receives the crosshair `time`, its `point` within the chart, and `seriesData`: each series' data point at the crosshair, on the chart's horizontal scale.
+
+```tsx
+<TimeChart>
+  <TimeChart.Series type="Line" data={lineData} />
+  <TimeChart.Tooltip offset={{ x: 12, y: 12 }} class="tooltip">
+    {({ time, seriesData }) => {
+      // Line and histogram points have a `value`; bar and candlestick points have OHLC.
+      const [point] = seriesData.values();
+      return (
+        <div>
+          {String(time)}: {point && "value" in point ? point.value : "-"}
+        </div>
+      );
+    }}
+  </TimeChart.Tooltip>
+</TimeChart>
+```
+
+Pass a component as `component` instead of children to reuse one. `fixed` positions the tooltip in viewport coordinates (for charts inside dialogs or other fixed containers), and `onShow`/`onHide` report when it appears and disappears.
 
 ### Custom Series
 
