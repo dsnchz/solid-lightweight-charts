@@ -1,6 +1,7 @@
 import {
   createSeriesMarkers,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type SeriesMarker,
   type SeriesPartialOptionsMap,
   type SeriesType,
@@ -36,6 +37,7 @@ const NON_OPTION_PROPS = new Set<PropertyKey>([
   "data",
   "primitives",
   "markers",
+  "markersOptions",
   "onCreateSeries",
   "onRemoveSeries",
   "onSetData",
@@ -116,6 +118,9 @@ export function createSeries<
     },
   );
 
+  // One markers plugin per series, created with its first markers and updated in place.
+  let markersPlugin: ISeriesMarkersPluginApi<HorzScaleItem> | undefined;
+
   createEffect(
     () => {
       const data = _props.data;
@@ -126,10 +131,26 @@ export function createSeries<
         api.setData(data);
         _props.onSetData?.({ chart: chart(), series: api, data });
 
-        createSeriesMarkers(api, markers);
+        if (markersPlugin) {
+          markersPlugin.setMarkers(markers);
+        } else {
+          markersPlugin = createSeriesMarkers(
+            api,
+            markers,
+            untrack(() => _props.markersOptions),
+          );
+        }
         _props.onSetMarkers?.(markers);
       },
       error: throwToBoundary,
+    },
+  );
+
+  createEffect(
+    () => _props.markersOptions,
+    (markersOptions) => {
+      // Before the plugin exists there is nothing to update: it is created with these options.
+      if (markersPlugin && markersOptions) markersPlugin.applyOptions?.(markersOptions);
     },
   );
 

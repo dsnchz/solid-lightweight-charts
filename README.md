@@ -65,6 +65,7 @@
 - **Async data** - a series' `data` can come straight from an async memo; see [Async Data & Errors](#-async-data--errors).
 - **Reactive event handlers** - changing `onClick`, `onDblClick` or `onCrosshairMove` resubscribes.
 - **Pane options** - `Pane` takes `stretchFactor`, `visible` and `preserveEmptyPane` (Lightweight Charts 5.4). Requires `lightweight-charts` ^5.4.0.
+- **Marker options** - a series' `markersOptions` (`zOrder`, `autoScale`) configure its markers.
 - For a full list of changes and details, see the [CHANGELOG.md](./CHANGELOG.md).
 
 ## 📆 Installation
@@ -307,6 +308,7 @@ import { TimeChart } from "@dschz/solid-lightweight-charts";
         text: "Sell",
       },
     ]}
+    markersOptions={{ zOrder: "aboveSeries" }}
     onSetMarkers={(markers) => console.log("Markers updated:", markers)}
   />
 

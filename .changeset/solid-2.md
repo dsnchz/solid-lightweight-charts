@@ -14,6 +14,7 @@ Solid 2.0. This release requires `solid-js` ^2.0.0, `@solidjs/web` ^2.0.0 and `l
 - A `Pane` keeps its pane while it is mounted: with no series the pane is hidden (unless `preserveEmptyPane`), so `chart.panes()` includes it, and it shows again in the same place when a series is added. It is removed when the `Pane` unmounts.
 - `index` orders panes explicitly: Panes with an `index` are sorted by it among themselves, Panes with the same `index` share one pane, and `0` is the chart's default pane (a `Pane` there can set its options and primitives).
 - Pane primitives are attached to the pane, once, by the chart (`primitives`) or the `Pane`: no longer once per series, so they stay attached when one of the pane's series is removed, attach to panes without series, and `onAttachPrimitives`/`onPrimitivesAttached` fire once per change.
+- Markers: each series keeps one markers plugin and updates it in place. Before, every change to a series' data or markers attached another plugin. New `markersOptions` prop for Lightweight Charts' marker options (`zOrder`, `autoScale`).
 - `onCreateSeries` and `onRemoveSeries` report the index of the pane the series is actually in.
 - The chart `ref` prop takes any Solid ref: a variable (`ref={el}`), a callback, or an array of them (it was typed as a callback only).
 - `Tooltip` `seriesData` values are typed on the chart's horizontal scale (`MouseEventParams<HorzScaleItem>["seriesData"]`): on `PriceChart` and `YieldCurveChart` their `time` is a `number`, not a `Time`.

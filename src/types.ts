@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import type {
   CustomData,
   CustomSeriesOptions,
+  DeepPartial,
   IChartApiBase,
   ICustomSeriesPaneView,
   IPaneApi,
@@ -13,6 +14,7 @@ import type {
   SeriesAttachedParameter,
   SeriesDataItemTypeMap,
   SeriesMarker,
+  SeriesMarkersOptions,
   SeriesPartialOptionsMap,
   SeriesType,
   Time,
@@ -146,6 +148,13 @@ export type SeriesCommonProps<
   readonly markers?: (
     data: SeriesDataItemTypeMap<HorzScaleItem>[T][],
   ) => SeriesMarker<HorzScaleItem>[];
+
+  /**
+   * Options for the series' markers (such as `zOrder` and `autoScale`), updated when they change.
+   *
+   * @see https://tradingview.github.io/lightweight-charts/docs/api/interfaces/SeriesMarkersOptions
+   */
+  readonly markersOptions?: DeepPartial<SeriesMarkersOptions>;
 
   /**
    * Callback function that is called when the series is created.
