@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { type CandlestickData, type LineData, type Time } from "lightweight-charts";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { TimeChart } from "../../src";
 
@@ -103,8 +103,8 @@ export const PerformanceExample = () => {
   const navigate = useNavigate();
 
   // Performance monitoring
-  const [monitor] = createSignal(new PerformanceMonitor());
-  const [stats, setStats] = createSignal(untrack(monitor).getStats());
+  const monitor = new PerformanceMonitor();
+  const [stats, setStats] = createSignal(monitor.getStats());
 
   // Configuration
   const [dataSize, setDataSize] = createSignal(1000);
@@ -141,8 +141,8 @@ export const PerformanceExample = () => {
     }
 
     setDatasets(newDatasets);
-    monitor().setSeriesCount(newDatasets.length);
-    monitor().setDataPointCount(newDatasets.reduce((sum, ds) => sum + ds.data.length, 0));
+    monitor.setSeriesCount(newDatasets.length);
+    monitor.setDataPointCount(newDatasets.reduce((sum, ds) => sum + ds.data.length, 0));
   };
 
   const startStressTest = () => {
@@ -194,8 +194,8 @@ export const PerformanceExample = () => {
   // Memory monitoring
   onSettled(() => {
     const monitoringInterval = setInterval(() => {
-      monitor().recordMemoryUsage();
-      setStats(monitor().getStats());
+      monitor.recordMemoryUsage();
+      setStats(monitor.getStats());
     }, 500);
 
     return () => clearInterval(monitoringInterval);
@@ -344,11 +344,12 @@ export const PerformanceExample = () => {
 
           <button
             onClick={() => setIsStressTest(!isStressTest())}
-            class={`px-4 py-2 rounded ${
+            class={[
+              "px-4 py-2 rounded",
               isStressTest()
                 ? "bg-red-600 hover:bg-red-700 text-white"
-                : "bg-green-600 hover:bg-green-700 text-white"
-            }`}
+                : "bg-green-600 hover:bg-green-700 text-white",
+            ]}
           >
             {isStressTest() ? "Stop Stress Test" : "Start Stress Test"}
           </button>

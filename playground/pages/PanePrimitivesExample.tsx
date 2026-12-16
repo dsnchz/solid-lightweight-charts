@@ -484,41 +484,45 @@ export const PanePrimitivesExample = () => {
         <div class="flex flex-wrap gap-2 mb-4">
           <button
             onClick={() => setSelectedPrimitive("all")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "all"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             All Primitives
           </button>
           <button
             onClick={() => setSelectedPrimitive("watermark")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "watermark"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Watermark
           </button>
           <button
             onClick={() => setSelectedPrimitive("grid")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "grid"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Grid Overlay
           </button>
           <button
             onClick={() => setSelectedPrimitive("badge")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "badge"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Corner Badge
           </button>

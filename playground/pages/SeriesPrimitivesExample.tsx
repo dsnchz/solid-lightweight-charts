@@ -826,51 +826,56 @@ export const SeriesPrimitivesExample = () => {
         <div class="flex flex-wrap gap-2 mb-4">
           <button
             onClick={() => setSelectedPrimitive("all")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "all"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             All Primitives
           </button>
           <button
             onClick={() => setSelectedPrimitive("trendline")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "trendline"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Trend Line
           </button>
           <button
             onClick={() => setSelectedPrimitive("levels")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "levels"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Support/Resistance
           </button>
           <button
             onClick={() => setSelectedPrimitive("alerts")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "alerts"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Price Alerts
           </button>
           <button
             onClick={() => setSelectedPrimitive("annotations")}
-            class={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+            class={[
+              "px-3 py-1 rounded text-sm font-medium transition-colors",
               selectedPrimitive() === "annotations"
                 ? "bg-blue-600 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-            }`}
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300",
+            ]}
           >
             Text Annotations
           </button>
