@@ -18,5 +18,6 @@ Solid 2.0. This release requires `solid-js` ^2.0.0, `@solidjs/web` ^2.0.0 and `l
 - `onCreateSeries` and `onRemoveSeries` report the index of the pane the series is actually in.
 - The chart `ref` prop takes any Solid ref: a variable (`ref={el}`), a callback, or an array of them (it was typed as a callback only).
 - `Tooltip` `seriesData` values are typed on the chart's horizontal scale (`MouseEventParams<HorzScaleItem>["seriesData"]`): on `PriceChart` and `YieldCurveChart` their `time` is a `number`, not a `Time`.
+- `Tooltip` `offset` with one axis (`offset={{ x: 20 }}`) keeps the documented 8px default for the other axis (it fell back to 10px).
 - An explicit `undefined` prop still falls back to its default (`primitives={show() ? [p] : undefined}` behaves as if omitted).
 - Package: a `solid` export condition ships a JSX-preserved build, so Solid-aware bundlers (SolidStart, `@solidjs/vite-plugin`) compile it for their own target. JSR now publishes the compiled build instead of `.tsx` source, which JSR does not compile.

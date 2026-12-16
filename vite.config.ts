@@ -1,6 +1,5 @@
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
-import path from "path";
 import { defineConfig as defineViteConfig, mergeConfig } from "vite";
 import { configDefaults, defineConfig as defineVitestConfig } from "vitest/config";
 
@@ -17,24 +16,45 @@ const viteConfig = defineViteConfig({
   },
   resolve: {
     conditions: ["development", "browser"],
-    alias: {
-      "~": path.resolve(__dirname, "./src"),
-    },
   },
 });
 
 const vitestConfig = defineVitestConfig({
   test: {
     globals: true,
-    environment: "jsdom",
-    setupFiles: ["./setupTests.ts"],
-    exclude: TEST_EXCLUDES,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          setupFiles: ["./setupTests.ts"],
+          exclude: [...TEST_EXCLUDES, "**/*.ssr.test.{ts,tsx}"],
+        },
+      },
+      {
+        // Server rendering: Node, the server builds of Solid, and SSR-compiled JSX.
+        extends: true,
+        resolve: { conditions: ["node"] },
+        test: {
+          name: "ssr",
+          environment: "node",
+          include: ["src/**/*.ssr.test.{ts,tsx}"],
+        },
+      },
+    ],
     coverage: {
       provider: "istanbul",
       include: ["src/**/*.{ts,tsx}"],
       exclude: COVERAGE_EXCLUDE,
+      // Every line, statement and function is covered. Branches stop short of 100%: Solid's
+      // compiler generates branches for JSX attributes (previous-value checks in its update
+      // effects) that istanbul maps onto the attributes and no test can tell apart.
       thresholds: {
-        "100": true,
+        lines: 100,
+        statements: 100,
+        functions: 100,
+        branches: 94,
       },
     },
   },

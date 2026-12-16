@@ -1,4 +1,5 @@
 import { render, waitFor } from "@solidjs/testing-library";
+import type { JSX } from "@solidjs/web";
 import type {
   IChartApi,
   ISeriesApi,
@@ -8,8 +9,8 @@ import type {
   Time,
 } from "lightweight-charts";
 import { createSeriesMarkers, LineSeries } from "lightweight-charts";
-import { createMemo, createSignal, Errored, flush, Show } from "solid-js";
-import { describe, expect, test, vi } from "vitest";
+import { createMemo, createSignal, Errored, flush, Loading, Show } from "solid-js";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { TimeChart } from "../charts/TimeChart";
 
@@ -363,6 +364,108 @@ describe("CHART: TimeChart", () => {
 
     await waitFor(() => expect(queryByText(/^tooltip /)).toBeNull());
     expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Tooltip", () => {
+    /**
+     * Renders a chart with `tooltip`, and returns a function that moves the crosshair the way the
+     * chart reports it (to the tooltip's own subscription).
+     */
+    const withCrosshair = async (
+      tooltip: () => JSX.Element,
+      onChart: (chart: IChartApi) => void = () => {},
+    ) => {
+      let crosshairMove: MouseEventHandler<Time> | undefined;
+      const result = render(() => (
+        <TimeChart
+          onCreateChart={(chart) => {
+            // jsdom has no layout: give the chart element a size for the bounds check.
+            Object.defineProperties(chart.chartElement(), {
+              clientWidth: { value: 400 },
+              clientHeight: { value: 300 },
+            });
+            const subscribe = chart.subscribeCrosshairMove.bind(chart);
+            vi.spyOn(chart, "subscribeCrosshairMove").mockImplementation((handler) => {
+              crosshairMove = handler;
+              subscribe(handler);
+            });
+            onChart(chart);
+          }}
+        >
+          <TimeChart.Series type="Line" data={[{ time: "2023-01-01", value: 100 }]} />
+          {tooltip()}
+        </TimeChart>
+      ));
+      await waitFor(() => expect(crosshairMove).toBeDefined());
+
+      const moveTo = (x: number, y: number) =>
+        crosshairMove!({
+          time: "2023-01-01",
+          point: { x, y },
+          seriesData: new Map(),
+        } as unknown as MouseEventParams<Time>);
+      return { ...result, moveTo };
+    };
+
+    test("an offset for one axis keeps the default for the other", async () => {
+      const { findByText, moveTo } = await withCrosshair(() => (
+        <TimeChart.Tooltip offset={{ x: 20 }}>{() => <span>tip</span>}</TimeChart.Tooltip>
+      ));
+
+      moveTo(10, 20);
+      const root = (await findByText("tip")).parentElement!;
+      expect(root.style.left).toBe("30px");
+      expect(root.style.top).toBe("28px");
+    });
+
+    test("updates the tooltip root's class and offset when they change", async () => {
+      const [cls, setCls] = createSignal<string | undefined>("dark");
+      const [offset, setOffset] = createSignal<{ x?: number; y?: number }>({ y: 4 });
+      const { findByText, moveTo } = await withCrosshair(() => (
+        <TimeChart.Tooltip class={cls()} offset={offset()}>
+          {() => <span>tip</span>}
+        </TimeChart.Tooltip>
+      ));
+
+      moveTo(10, 20);
+      const root = (await findByText("tip")).parentElement!;
+      expect(root.className).toBe("dark");
+      expect(root.style.left).toBe("18px");
+      expect(root.style.top).toBe("24px");
+
+      setCls(undefined);
+      setOffset({ x: 0, y: 0 });
+      flush();
+      expect(root.hasAttribute("class")).toBe(false);
+      expect(root.style.left).toBe("10px");
+      expect(root.style.top).toBe("20px");
+    });
+
+    test("fixed positions the tooltip in viewport coordinates", async () => {
+      const { findByText, moveTo } = await withCrosshair(
+        () => <TimeChart.Tooltip fixed>{() => <span>tip</span>}</TimeChart.Tooltip>,
+        (chart) => {
+          vi.spyOn(chart.chartElement(), "getBoundingClientRect").mockReturnValue(
+            new DOMRect(100, 50, 400, 300),
+          );
+        },
+      );
+
+      moveTo(10, 20);
+      const root = (await findByText("tip")).parentElement!;
+      expect(root.style.position).toBe("fixed");
+      expect(root.style.left).toBe("118px");
+      expect(root.style.top).toBe("78px");
+    });
+
+    test("renders a component given as `component`", async () => {
+      const { findByText, moveTo } = await withCrosshair(() => (
+        <TimeChart.Tooltip component={(props) => <span>at {props.point.x}</span>} />
+      ));
+
+      moveTo(10, 20);
+      expect(await findByText("at 10")).toBeInTheDocument();
+    });
   });
 
   test("renders multiple series", async () => {
@@ -823,6 +926,45 @@ describe("CHART: TimeChart", () => {
       expect(chart.panes()).toHaveLength(4);
     });
 
+    test("a Pane under a pending <Loading> of the app's keeps its place", async () => {
+      const created: Record<string, ISeriesApi<"Line">> = {};
+      const slowLine = createMemo(
+        () => new Promise<typeof line>((resolve) => setTimeout(() => resolve(line), 50)),
+      );
+
+      render(() => (
+        <TimeChart>
+          {tracked(created, "main")}
+          <Loading>
+            <TimeChart.Pane>
+              <TimeChart.Series
+                type="Line"
+                data={slowLine()}
+                onCreateSeries={(s) => (created.first = s)}
+              />
+            </TimeChart.Pane>
+          </Loading>
+          <TimeChart.Pane>{tracked(created, "second")}</TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      await waitFor(() => expect(Object.keys(created)).toHaveLength(3));
+      await waitFor(() => expect(created.first!.data()).toEqual(line));
+      expect(paneOf(created)).toEqual({ main: 0, first: 1, second: 2 });
+    });
+
+    test("unmounting before the chart is created leaves nothing behind", () => {
+      const { unmount } = render(() => (
+        <TimeChart>
+          <TimeChart.Pane preserveEmptyPane>
+            <TimeChart.Series type="Line" data={line} />
+          </TimeChart.Pane>
+        </TimeChart>
+      ));
+
+      expect(() => unmount()).not.toThrow();
+    });
+
     test("Panes with an index are ordered by it among themselves", async () => {
       const created: Record<string, ISeriesApi<"Line">> = {};
 
@@ -948,6 +1090,117 @@ describe("CHART: TimeChart", () => {
       setShow(false);
       flush();
       expect(chart.panes()[0]!.visible()).toBe(true);
+    });
+  });
+
+  describe("chart events", () => {
+    const line = [{ time: "2023-01-01", value: 100 }];
+
+    /** Real pointer input on the chart's default pane, as Lightweight Charts listens for it. */
+    const pointerOn = (chart: IChartApi) => {
+      const canvas = chart.panes()[0]!.getHTMLElement()!.querySelectorAll("canvas")[1]!;
+      const fire = (type: string) =>
+        canvas.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, clientX: 50, clientY: 40, button: 0 }),
+        );
+      return {
+        /** A second click within 500ms is a double click (with fake timers, see `pause`). */
+        click: () => {
+          fire("mousedown");
+          fire("mouseup");
+        },
+        /** Lets Lightweight Charts' double-click window pass. */
+        pause: () => vi.advanceTimersByTime(600),
+        move: () => {
+          fire("mouseenter");
+          fire("mousemove");
+        },
+      };
+    };
+
+    const renderChart = (props: Omit<Parameters<typeof TimeChart>[0], "onCreateChart">) => {
+      let chart: IChartApi | undefined;
+      render(() => (
+        <TimeChart
+          autoSize={false}
+          width={400}
+          height={300}
+          {...props}
+          onCreateChart={(c) => (chart = c)}
+        >
+          <TimeChart.Series type="Line" data={line} />
+        </TimeChart>
+      ));
+      return async () => {
+        await waitFor(() => expect(chart?.panes()[0]!.getSeries()).toHaveLength(1));
+        return pointerOn(chart!);
+      };
+    };
+
+    test("onClick, onDblClick and onCrosshairMove receive the chart's pointer events", async () => {
+      const onClick = vi.fn();
+      const onDblClick = vi.fn();
+      const onCrosshairMove = vi.fn();
+      const pointer = await renderChart({ onClick, onDblClick, onCrosshairMove })();
+
+      pointer.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onDblClick).not.toHaveBeenCalled();
+
+      pointer.click();
+      expect(onDblClick).toHaveBeenCalledTimes(1);
+
+      pointer.move();
+      expect(onCrosshairMove).toHaveBeenCalled();
+    });
+
+    test("changing a handler prop replaces the subscribed handler", async () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      // Wrapped: a function passed to createSignal would make it a derived signal.
+      const [handler, setHandler] = createSignal<{ fn?: MouseEventHandler<Time> }>({ fn: first });
+      let chart: IChartApi | undefined;
+      render(() => (
+        <TimeChart
+          autoSize={false}
+          width={400}
+          height={300}
+          onClick={handler().fn}
+          onCreateChart={(c) => (chart = c)}
+        >
+          <TimeChart.Series type="Line" data={line} />
+        </TimeChart>
+      ));
+      await waitFor(() => expect(chart?.panes()[0]!.getSeries()).toHaveLength(1));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
+      const pointer = pointerOn(chart!);
+
+      pointer.click();
+      pointer.pause();
+      setHandler({ fn: second });
+      flush();
+      pointer.click();
+      pointer.pause();
+
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+
+      setHandler({});
+      flush();
+      pointer.click();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    test("every handler in an array is called", async () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const pointer = await renderChart({ onClick: [first, second] })();
+
+      pointer.click();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1083,6 +1336,33 @@ describe("CHART: TimeChart", () => {
       await waitFor(() => expect(paneState(chart)[1]).toEqual({ series: 2, visible: true }));
       expect(chart.panes()).toHaveLength(2);
     });
+  });
+
+  test("updates the container's id, class and style when they change", () => {
+    const [id, setId] = createSignal<string | undefined>("first");
+    const [cls, setCls] = createSignal<string | undefined>("wide");
+    const [width, setWidth] = createSignal("300px");
+
+    const { container } = render(() => (
+      <TimeChart id={id()} class={cls()} style={{ width: width() }} />
+    ));
+    const root = () => container.querySelector<HTMLDivElement>(".solid-lwc-container")!;
+    expect(root().id).toBe("first");
+    expect(root().className).toBe("solid-lwc-container wide");
+
+    setId("second");
+    setCls(undefined);
+    setWidth("500px");
+    flush();
+
+    expect(root().id).toBe("second");
+    expect(root().className).toBe("solid-lwc-container");
+    expect(root().style.width).toBe("500px");
+    expect(root().style.position).toBe("relative");
+
+    setId(undefined);
+    flush();
+    expect(root().hasAttribute("id")).toBe(false);
   });
 
   test("renders a pane with explicit index", async () => {

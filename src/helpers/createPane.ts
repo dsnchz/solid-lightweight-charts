@@ -8,7 +8,7 @@ import { createPanePrimitivesEffect, mergeDefaults } from "./utils";
 /** One mounted `Pane` component. */
 type Member = {
   /** An empty text node the Pane renders, whose place in the DOM is the Pane's place in JSX. */
-  readonly marker: Node | undefined;
+  readonly marker: Node;
   readonly visible: Accessor<boolean>;
   readonly preserveEmptyPane: Accessor<boolean>;
 };
@@ -42,14 +42,11 @@ const layoutOf = <HorzScaleItem>(chart: SeriesHostChart<HorzScaleItem>) => {
 const precedes = (a: Node, b: Node) =>
   (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-/** The group's first Pane in document order, or `undefined` if none is in the document. */
-const firstMarker = <HorzScaleItem>(group: PaneGroup<HorzScaleItem>) => {
-  let first: Node | undefined;
-  for (const { marker } of group.members) {
-    if (marker?.isConnected && (!first || precedes(marker, first))) first = marker;
-  }
-  return first;
-};
+/** The marker of the group's first Pane in document order. */
+const firstMarker = <HorzScaleItem>(group: PaneGroup<HorzScaleItem>) =>
+  [...group.members]
+    .map(({ marker }) => marker)
+    .reduce((first, marker) => (precedes(marker, first) ? marker : first));
 
 /**
  * Puts the chart's Pane-owned panes in order: the order their Panes appear in JSX, except that
@@ -57,16 +54,10 @@ const firstMarker = <HorzScaleItem>(group: PaneGroup<HorzScaleItem>) => {
  * within the positions they already hold, so panes added outside the library keep their places.
  */
 const arrange = <HorzScaleItem>(layout: Layout<HorzScaleItem>) => {
+  // Markers are in the document by the time effects run, so the groups have a JSX order.
   const groups = [...layout.values()].filter((group) => group.owned);
   const markers = new Map(groups.map((group) => [group, firstMarker(group)]));
-
-  // Panes not in the document (none should be, once effects run) keep their current order, last.
-  const byJsx = [...groups].sort((a, b) => {
-    const [ma, mb] = [markers.get(a), markers.get(b)];
-    if (ma && mb) return precedes(ma, mb) ? -1 : 1;
-    if (ma || mb) return ma ? -1 : 1;
-    return a.pane.paneIndex() - b.pane.paneIndex();
-  });
+  const byJsx = groups.sort((a, b) => (precedes(markers.get(a)!, markers.get(b)!) ? -1 : 1));
 
   const indexed = byJsx
     .filter((group) => typeof group.key === "number")
@@ -85,8 +76,6 @@ const arrange = <HorzScaleItem>(layout: Layout<HorzScaleItem>) => {
 /** Shows the group's pane unless a Pane hides it, or it is empty and no Pane preserves it. */
 const refreshVisibility = <HorzScaleItem>(group: PaneGroup<HorzScaleItem>) => {
   const members = [...group.members];
-  if (members.length === 0) return;
-
   const empty = group.owned && group.seriesCount === 0;
   const visible =
     members.every((member) => untrack(member.visible)) &&
@@ -181,8 +170,10 @@ export function createPane<HorzScaleItem>(
     props,
   );
 
+  // No marker on the server, where effects never run and so no Pane joins a pane.
+  const marker = isServer ? undefined : document.createTextNode("");
   const member: Member = {
-    marker: isServer ? undefined : document.createTextNode(""),
+    marker: marker!,
     visible: () => _props.visible,
     preserveEmptyPane: () => _props.preserveEmptyPane,
   };
@@ -250,5 +241,5 @@ export function createPane<HorzScaleItem>(
     },
   };
 
-  return { context, marker: member.marker };
+  return { context, marker };
 }

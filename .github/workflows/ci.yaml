@@ -34,4 +34,4 @@ jobs:
       - name: Format Check
         run: bun run format
       - name: Run Tests
-        run: bun run test
+        run: bun run test:cov

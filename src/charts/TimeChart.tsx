@@ -199,7 +199,12 @@ export const TimeChart = (props: ParentProps<TimeChartProps>): JSX.Element => {
 
   return (
     <>
-      <div id={_props.id} class={classes()} style={containerStyle()} ref={chartContainer} />
+      <div
+        id={_props.id}
+        class={classes()}
+        style={containerStyle()}
+        ref={(el) => (chartContainer = el)}
+      />
       <TimeChartContext value={{ chart }}>
         {/* Children that read the chart wait for it here. Without this boundary their wait would
           reach a <Loading> above the chart, whose fallback would replace the chart's container,
@@ -324,12 +329,16 @@ const Tooltip = (props: TooltipRootProps<Time>) => {
  * <TimeChart>
  *   <TimeChart.Series type="Line" data={data} />
  *   <TimeChart.Tooltip>
- *     {({ time, seriesData }) => (
- *       <div class="tooltip">
- *         <div>Time: {time}</div>
- *         <div>Value: {Array.from(seriesData.values())[0]?.value}</div>
- *       </div>
- *     )}
+ *     {({ time, seriesData }) => {
+ *       // Line and histogram points have a `value`; bar and candlestick points have OHLC.
+ *       const [point] = seriesData.values();
+ *       return (
+ *         <div class="tooltip">
+ *           <div>Time: {time}</div>
+ *           <div>Value: {point && "value" in point ? point.value : "-"}</div>
+ *         </div>
+ *       );
+ *     }}
  *   </TimeChart.Tooltip>
  * </TimeChart>
  * ```

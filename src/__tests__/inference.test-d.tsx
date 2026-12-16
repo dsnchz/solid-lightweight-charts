@@ -41,6 +41,17 @@ export const SeriesInference = () => (
           return null;
         }}
       </TimeChart.Tooltip>
+      {/* The pattern the README and JSDoc show. */}
+      <TimeChart.Tooltip offset={{ x: 12, y: 12 }} class="tooltip">
+        {({ time, seriesData }) => {
+          const [point] = seriesData.values();
+          return (
+            <div>
+              {String(time)}: {point && "value" in point ? point.value : "-"}
+            </div>
+          );
+        }}
+      </TimeChart.Tooltip>
       <TimeChart.Pane index={1}>
         <TimeChart.Series type="Histogram" data={[{ time: "2024-01-01", value: 1 }]} />
       </TimeChart.Pane>

@@ -1,5 +1,5 @@
 import { render, waitFor } from "@solidjs/testing-library";
-import type { SeriesMarker } from "lightweight-charts";
+import type { MouseEventParams, SeriesMarker } from "lightweight-charts";
 import type { ISeriesApi } from "lightweight-charts";
 import { createSeriesMarkers } from "lightweight-charts";
 import { createSignal, Errored, flush, Show } from "solid-js";
@@ -284,6 +284,80 @@ describe("CHART: PriceChart", () => {
     await waitFor(() => expect(Object.keys(paneOf)).toHaveLength(2));
     expect(paneOf.first!()).toBe(1);
     expect(paneOf.second!()).toBe(2);
+  });
+
+  test("shows the tooltip at the crosshair with the series' values", async () => {
+    let crosshairMove: ((params: MouseEventParams<number>) => void) | undefined;
+    let series: ISeriesApi<"Line", number> | undefined;
+
+    const { findByText } = render(() => (
+      <PriceChart
+        onCreateChart={(chart) => {
+          // jsdom has no layout: give the chart element a size for the bounds check.
+          Object.defineProperties(chart.chartElement(), {
+            clientWidth: { value: 400 },
+            clientHeight: { value: 300 },
+          });
+          const subscribe = chart.subscribeCrosshairMove.bind(chart);
+          vi.spyOn(chart, "subscribeCrosshairMove").mockImplementation((handler) => {
+            crosshairMove = handler;
+            subscribe(handler);
+          });
+        }}
+      >
+        <PriceChart.Series
+          type="Line"
+          data={[{ time: 12, value: 3.5 }]}
+          onCreateSeries={(s) => (series = s)}
+        />
+        <PriceChart.Tooltip>
+          {({ time, seriesData }) => (
+            <span>
+              {time}:{" "}
+              {[...seriesData.values()]
+                .map((point) => ("value" in point ? point.value : ""))
+                .join()}
+            </span>
+          )}
+        </PriceChart.Tooltip>
+      </PriceChart>
+    ));
+
+    await waitFor(() => expect(crosshairMove && series).toBeDefined());
+    crosshairMove!({
+      time: 12,
+      point: { x: 10, y: 20 },
+      seriesData: new Map([[series!, { time: 12, value: 3.5 }]]),
+    } as unknown as MouseEventParams<number>);
+
+    expect(await findByText("12: 3.5")).toBeInTheDocument();
+  });
+
+  test("updates the container's id, class and style when they change", () => {
+    const [id, setId] = createSignal<string | undefined>("first");
+    const [cls, setCls] = createSignal<string | undefined>("wide");
+    const [width, setWidth] = createSignal("300px");
+
+    const { container } = render(() => (
+      <PriceChart id={id()} class={cls()} style={{ width: width() }} />
+    ));
+    const root = () => container.querySelector<HTMLDivElement>(".solid-lwc-container")!;
+    expect(root().id).toBe("first");
+    expect(root().className).toBe("solid-lwc-container wide");
+
+    setId("second");
+    setCls(undefined);
+    setWidth("500px");
+    flush();
+
+    expect(root().id).toBe("second");
+    expect(root().className).toBe("solid-lwc-container");
+    expect(root().style.width).toBe("500px");
+    expect(root().style.position).toBe("relative");
+
+    setId(undefined);
+    flush();
+    expect(root().hasAttribute("id")).toBe(false);
   });
 
   test("renders a pane with explicit index", async () => {

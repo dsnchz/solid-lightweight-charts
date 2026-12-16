@@ -208,7 +208,12 @@ export const YieldCurveChart = (props: ParentProps<YieldCurveChartProps>): JSX.E
 
   return (
     <>
-      <div id={_props.id} class={classes()} style={containerStyle()} ref={chartContainer} />
+      <div
+        id={_props.id}
+        class={classes()}
+        style={containerStyle()}
+        ref={(el) => (chartContainer = el)}
+      />
       <YieldCurveChartContext value={{ chart }}>
         {/* Children that read the chart wait for it here. Without this boundary their wait would
           reach a <Loading> above the chart, whose fallback would replace the chart's container,
@@ -339,12 +344,16 @@ const Tooltip = (props: TooltipRootProps<number>) => {
  * <YieldCurveChart>
  *   <YieldCurveChart.Series type="Line" data={data} />
  *   <YieldCurveChart.Tooltip>
- *     {({ time, seriesData }) => (
- *       <div class="tooltip">
- *         <div>Maturity: {time} months</div>
- *         <div>Yield: {Array.from(seriesData.values())[0]?.value}%</div>
- *       </div>
- *     )}
+ *     {({ time, seriesData }) => {
+ *       // Line and histogram points have a `value`; bar and candlestick points have OHLC.
+ *       const [point] = seriesData.values();
+ *       return (
+ *         <div class="tooltip">
+ *           <div>Maturity: {time} months</div>
+ *           <div>Yield: {point && "value" in point ? point.value : "-"}%</div>
+ *         </div>
+ *       );
+ *     }}
  *   </YieldCurveChart.Tooltip>
  * </YieldCurveChart>
  * ```

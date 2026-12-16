@@ -13,6 +13,8 @@ import {
 import type { TooltipChartApi, TooltipProps, TooltipRootProps } from "../types";
 import { mergeDefaults } from "./utils";
 
+const DEFAULT_OFFSET = { x: 8, y: 8 };
+
 /**
  * Creates a tooltip for any Lightweight Charts instance.
  *
@@ -45,7 +47,7 @@ export function createTooltip<HorzScaleItem>(
       style: {} as JSX.CSSProperties,
       zIndex: 20,
       fixed: false,
-      offset: { x: 8, y: 8 },
+      offset: DEFAULT_OFFSET,
     },
     props,
   );
@@ -92,8 +94,9 @@ export function createTooltip<HorzScaleItem>(
 
   const TooltipRoot = (rootProps: { readonly data: TooltipProps<HorzScaleItem> }) => {
     const tooltipPosition = createMemo(() => {
-      let left = rootProps.data.point.x + (_props.offset.x ?? 10);
-      let top = rootProps.data.point.y + (_props.offset.y ?? 10);
+      // An axis left out of `offset` keeps its default.
+      let left = rootProps.data.point.x + (_props.offset.x ?? DEFAULT_OFFSET.x);
+      let top = rootProps.data.point.y + (_props.offset.y ?? DEFAULT_OFFSET.y);
 
       // For fixed positioning, convert chart-relative coords to viewport coords
       if (_props.fixed) {
@@ -107,7 +110,7 @@ export function createTooltip<HorzScaleItem>(
 
     return (
       <div
-        ref={tooltipRoot}
+        ref={(el) => (tooltipRoot = el)}
         id={_props.id}
         class={_props.class}
         style={{
