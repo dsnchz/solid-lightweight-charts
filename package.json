@@ -35,7 +35,8 @@
   },
   "files": [
     "dist",
-    "!dist/jsr"
+    "!dist/jsr",
+    "llms.txt"
   ],
   "type": "module",
   "main": "./dist/index.js",

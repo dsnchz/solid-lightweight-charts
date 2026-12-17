@@ -21,3 +21,4 @@ Solid 2.0. This release requires `solid-js` ^2.0.0, `@solidjs/web` ^2.0.0 and `l
 - `Tooltip` `offset` with one axis (`offset={{ x: 20 }}`) keeps the documented 8px default for the other axis (it fell back to 10px).
 - An explicit `undefined` prop still falls back to its default (`primitives={show() ? [p] : undefined}` behaves as if omitted).
 - Package: a `solid` export condition ships a JSX-preserved build, so Solid-aware bundlers (SolidStart, `@solidjs/vite-plugin`) compile it for their own target. JSR now publishes the compiled build instead of `.tsx` source, which JSR does not compile.
+- Package: ships `llms.txt`, an API cheatsheet for coding agents.

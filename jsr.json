@@ -12,7 +12,7 @@
     "solid-js": "npm:solid-js@^2.0.0"
   },
   "publish": {
-    "include": ["LICENSE", "README.md", "CHANGELOG.md", "dist/jsr/**"],
+    "include": ["LICENSE", "README.md", "CHANGELOG.md", "llms.txt", "dist/jsr/**"],
     "exclude": ["!dist"]
   }
 }

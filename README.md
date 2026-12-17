@@ -5,7 +5,7 @@
 # @dschz/solid-lightweight-charts
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Lightweight Charts](https://img.shields.io/badge/lightweight--charts-5.0.0+-orange?style=flat-square)](https://github.com/tradingview/lightweight-charts)
+[![Lightweight Charts](https://img.shields.io/badge/lightweight--charts-5.4.0+-orange?style=flat-square)](https://github.com/tradingview/lightweight-charts)
 [![npm](https://img.shields.io/npm/v/@dschz/solid-lightweight-charts?color=blue)](https://www.npmjs.com/package/@dschz/solid-lightweight-charts)
 [![Bundle Size](https://img.shields.io/bundlephobia/minzip/@dschz/solid-lightweight-charts)](https://bundlephobia.com/package/@dschz/solid-lightweight-charts)
 [![JSR](https://jsr.io/badges/@dschz/solid-lightweight-charts/score)](https://jsr.io/@dschz/solid-lightweight-charts)
@@ -652,6 +652,7 @@ bun start
 - [TradingView Lightweight Charts Docs](https://tradingview.github.io/lightweight-charts/)
 - [Lightweight Charts GitHub](https://github.com/tradingview/lightweight-charts)
 - [Discord](https://discord.gg/jV4MghpHUA)
+- [Agent cheatsheet](./llms.txt) — a dense summary of the API for coding agents, shipped in the npm package (`node_modules/@dschz/solid-lightweight-charts/llms.txt`).
 
 > Full documentation and advanced guides coming soon.
 

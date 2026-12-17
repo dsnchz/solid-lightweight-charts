@@ -1,0 +1,170 @@
+# @dschz/solid-lightweight-charts — agent cheatsheet
+
+TradingView Lightweight Charts (v5.4+) as SolidJS 2.0 components. Solid 2.0 only:
+solid-js@^2.0.0 with @solidjs/web on the same version. For Solid 1.x use the 0.4.x line.
+
+```bash
+npm install @dschz/solid-lightweight-charts lightweight-charts solid-js @solidjs/web
+```
+
+```tsx
+import { TimeChart, PriceChart, YieldCurveChart } from "@dschz/solid-lightweight-charts";
+
+<TimeChart class="h-[400px] w-full">  {/* the chart fills its container: give it a size */}
+  <TimeChart.Series type="Line" data={[{ time: "2024-01-02", value: 100 }]} color="#2962FF" />
+</TimeChart>;
+```
+
+## Charts
+
+| Component         | Lightweight Charts API  | Horizontal scale (`time`)                                   |
+| ----------------- | ----------------------- | ----------------------------------------------------------- |
+| `TimeChart`       | `createChart`           | `Time`: `"2024-01-02"`, a UTC timestamp in seconds, `{ year, month, day }` |
+| `PriceChart`      | `createOptionsChart`    | `number` (a price, strike, ...)                             |
+| `YieldCurveChart` | `createYieldCurveChart` | `number` of months (`0`, `12`, `60`, ...)                   |
+
+Each chart has the same namespaced children: `.Series`, `.CustomSeries`, `.Pane`, `.Tooltip`.
+Use the children of the chart they are in (`TimeChart.Series` inside `TimeChart`); outside a
+chart they throw "No parent TimeChart component found!".
+
+## Core conventions
+
+- Every Lightweight Charts chart option is a prop on the chart (`layout`, `grid`, `timeScale`,
+  `rightPriceScale`, `crosshair`, ...) and every series option is a prop on the series (`color`,
+  `lineWidth`, `priceScaleId`, ...). They are reactive: a change calls `applyOptions`.
+- Sizing: `autoSize` is on by default, so the chart fills its container div and `width`/`height`
+  are ignored. Size the container with `class`/`style` (it always has the class
+  `solid-lwc-container`). A blank chart means a container with no height. For a fixed size use
+  `autoSize={false} width={800} height={400}`.
+- `id`, `class`, `style` and `ref` go to the container div; `ref` takes any Solid ref (variable,
+  callback, or an array of them).
+- `data` is the whole series: each change calls `series.setData(data)`. Produce a new array to
+  change it; mutating the array you passed is invisible.
+- Read once, when the component mounts: a series' `type` and `paneView`, and a Pane's `index`.
+  To switch a series' type, remount it (`<Show when={kind()} keyed>` or a `<For>` row).
+- Underlying APIs: `onCreateChart={(chart) => ...}` gives the chart (`IChartApi`, or the options /
+  yield curve chart API); `onCreateSeries={(series, paneIndex) => ...}` gives the `ISeriesApi`.
+  Use them for imperative calls (`chart.timeScale().fitContent()`, `series.update(bar)`), and
+  `onRemoveSeries` to drop references.
+- Events: `onClick`, `onDblClick`, `onCrosshairMove` on the chart take a handler or an array of
+  handlers (Lightweight Charts' `MouseEventParams`); changing them resubscribes.
+- Components run once (Solid): read reactive values in JSX props or in computations.
+
+## Async data and errors
+
+```tsx
+const bars = createMemo(() => fetchBars(symbol())); // returns a Promise: no createResource
+
+<Errored fallback={(err) => <p>Failed: {String(err())}</p>}>
+  <TimeChart class="h-[400px]">
+    <TimeChart.Series type="Candlestick" data={bars()} />
+  </TimeChart>
+</Errored>;
+```
+
+- The chart and series are created immediately; `data` is applied when it resolves. A refetch
+  keeps the current data on screen until the new data lands.
+- The chart provides its own `<Loading>` around its children, so the chart container never
+  unmounts while data loads. A rejected promise goes to the nearest `<Errored>`.
+- Live ticks: keep `data` for the history and call `series.update(bar)` (from `onCreateSeries`)
+  for each tick. A new `data` value replaces everything with `setData`.
+
+## Series
+
+```tsx
+<TimeChart.Series type="Line" | "Area" | "Baseline" | "Histogram" | "Bar" | "Candlestick" data={...} {...seriesOptions} />
+<TimeChart.CustomSeries paneView={myPaneView} data={...} />   // Lightweight Charts custom series
+```
+
+- `type` decides the data shape and the option props (`type="Candlestick"` takes
+  `{ time, open, high, low, close }` and `upColor`, ...): types infer from it.
+- Markers are a function of the series' data, re-run when the data changes:
+
+```tsx
+<TimeChart.Series
+  type="Candlestick"
+  data={bars()}
+  markers={(data) => [{ time: data[10]!.time, position: "aboveBar", shape: "arrowDown", color: "#e91e63", text: "Sell" }]}
+  markersOptions={{ zOrder: "aboveSeries" }}
+/>
+```
+
+  Each series keeps one markers plugin (`createSeriesMarkers`) and updates it.
+- `primitives={[...]}` attaches series primitives (`SeriesPrimitive<"Line">`); a new array
+  detaches the old ones and attaches the new. `onAttachPrimitives` / `onDetachPrimitives` report it.
+- Callbacks: `onCreateSeries`, `onRemoveSeries` (both with the pane index), `onSetData`,
+  `onSetMarkers`.
+
+## Panes
+
+Series outside any `Pane` go to the chart's default pane (pane 0). Each `Pane` gets its own pane
+below it; panes stack in JSX order, including a Pane inside `<Show>` that mounts later.
+
+```tsx
+<TimeChart class="h-[500px]">
+  <TimeChart.Series type="Candlestick" data={bars()} />
+  <TimeChart.Pane stretchFactor={0.3} visible={showVolume()}>
+    <TimeChart.Series type="Histogram" data={volume()} priceScaleId="volume" />
+  </TimeChart.Pane>
+</TimeChart>
+```
+
+| Pane prop           | Default | Meaning                                                                       |
+| ------------------- | ------- | ----------------------------------------------------------------------------- |
+| `stretchFactor`     | -       | Height relative to the other panes (`2` is twice as tall as `1`).            |
+| `visible`           | `true`  | Hidden: takes no height, keeps its series and place. The last visible pane cannot be hidden. |
+| `preserveEmptyPane` | `false` | Show the pane while it has no series (by default an empty pane is hidden).    |
+| `index`             | -       | Explicit order: indexed Panes sort by it; the same `index` shares one pane; `0` is the default pane. Read once. |
+| `primitives`        | `[]`    | Pane primitives (`PanePrimitive`), with `onAttachPrimitives` / `onDetachPrimitives`. |
+
+- A Pane keeps its pane while mounted, even with no series (then hidden, so `chart.panes()`
+  still lists it), and removes it on unmount.
+- Pane primitives for the default pane go on the chart: `<TimeChart primitives={[watermark]}>`
+  (`onPrimitivesAttached` / `onPrimitivesDetached`), or on `<TimeChart.Pane index={0}>`.
+
+## Tooltip
+
+```tsx
+<TimeChart.Tooltip offset={{ x: 12, y: 12 }} class="rounded bg-black/80 p-2 text-white">
+  {({ time, seriesData }) => {
+    const [point] = seriesData.values();               // Map<ISeriesApi, data point>
+    return <div>{String(time)}: {point && "value" in point ? point.value : "-"}</div>;
+  }}
+</TimeChart.Tooltip>
+```
+
+- Children are a function of `TooltipProps`: `{ chart, time, point, seriesData }`, or pass
+  `component={MyTooltip}` (a `Component<TooltipProps>`). It renders only while the crosshair is
+  over the chart; `time` and `point` are always defined there.
+- `seriesData` is keyed by series API: keep the `ISeriesApi` from `onCreateSeries` and call
+  `seriesData.get(series)`. Line/area/histogram/baseline points have `value`; bar/candlestick have
+  OHLC; narrow with `"value" in point`. On PriceChart and YieldCurveChart `time` is a `number`.
+- Props: `offset` (default `{ x: 8, y: 8 }`, per axis), `fixed` (viewport positioning, for charts
+  in dialogs), `zIndex` (20), `id`, `class`, `style`, `onPositionCalculated`, `onShow`, `onHide`.
+- Tooltip content runs under the app's owner: app context (theme, i18n, stores) works inside it.
+
+## SSR
+
+SSR-safe: the server renders the empty container div; the chart is created on the client. Works
+in SolidStart with no `clientOnly()`, because the package ships a JSX build under the `solid`
+export condition. Importing the compiled `dist/index.js` in plain Node (no Solid-aware bundler)
+is not supported.
+
+## Exports
+
+Components: `TimeChart`, `PriceChart`, `YieldCurveChart`. Types: `SeriesProps`,
+`CustomSeriesProps`, `CustomSeriesPaneView`, `PaneProps`, `PanePrimitive`, `SeriesPrimitive`,
+`TooltipProps`, `TooltipRootProps`, `OnSetDataParams`. Everything else (`Time`, `ISeriesApi`,
+`SeriesMarker`, `ColorType`, ...) comes from `lightweight-charts`.
+
+## Names that are not part of this API
+
+`<Chart>`, `<LineSeries>`/`<CandlestickSeries>` components (use `<TimeChart.Series type="Line">`),
+`chart.addLineSeries` (Lightweight Charts v4), `series.setMarkers` (removed in v5; use the
+`markers` prop), `markers` as an array (it is a function of the data), `useTimeChart` /
+`usePriceChart` (not exported; use `onCreateChart`), `SeriesDataValue` (removed; `seriesData` is
+Lightweight Charts' `MouseEventParams["seriesData"]`), `onMount`/`Suspense`/`createResource`/
+`solid-js/web` (Solid 1; use `onSettled`/`Loading`/async `createMemo`/`@solidjs/web`).
+
+Docs: README.md in this package's repo (https://github.com/dsnchz/solid-lightweight-charts).
+Lightweight Charts docs at https://tradingview.github.io/lightweight-charts/ apply to all options.
