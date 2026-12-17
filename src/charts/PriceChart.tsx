@@ -312,8 +312,7 @@ PriceChart.CustomSeries = CustomSeries;
 
 const Tooltip = (props: TooltipRootProps<number>) => {
   const { chart } = usePriceChart();
-  createTooltip(chart, props);
-  return null;
+  return createTooltip(chart, props);
 };
 
 /**

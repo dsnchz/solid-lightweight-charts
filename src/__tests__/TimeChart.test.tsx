@@ -407,6 +407,19 @@ describe("CHART: TimeChart", () => {
       return { ...result, moveTo };
     };
 
+    test("mounts and shows without Solid dev warnings", async () => {
+      const warn = vi.spyOn(console, "warn");
+      onTestFinished(() => warn.mockRestore());
+
+      const { findByText, moveTo } = await withCrosshair(() => (
+        <TimeChart.Tooltip>{() => <span>tip</span>}</TimeChart.Tooltip>
+      ));
+      moveTo(10, 20);
+      await findByText("tip");
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
     test("an offset for one axis keeps the default for the other", async () => {
       const { findByText, moveTo } = await withCrosshair(() => (
         <TimeChart.Tooltip offset={{ x: 20 }}>{() => <span>tip</span>}</TimeChart.Tooltip>

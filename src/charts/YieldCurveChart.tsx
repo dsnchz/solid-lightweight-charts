@@ -322,8 +322,7 @@ YieldCurveChart.CustomSeries = CustomSeries;
 
 const Tooltip = (props: TooltipRootProps<number>) => {
   const { chart } = useYieldCurveChart();
-  createTooltip(chart, props);
-  return null;
+  return createTooltip(chart, props);
 };
 
 /**

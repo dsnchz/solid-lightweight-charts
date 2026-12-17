@@ -307,8 +307,7 @@ TimeChart.CustomSeries = CustomSeries;
 
 const Tooltip = (props: TooltipRootProps<Time>) => {
   const { chart } = useTimeChart();
-  createTooltip(chart, props);
-  return null;
+  return createTooltip(chart, props);
 };
 
 /**

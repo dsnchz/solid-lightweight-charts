@@ -1,14 +1,6 @@
-import { type JSX, render } from "@solidjs/web";
+import { type JSX, Portal } from "@solidjs/web";
 import type { MouseEventParams } from "lightweight-charts";
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  createSignal,
-  getOwner,
-  runWithOwner,
-  Show,
-} from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { TooltipChartApi, TooltipProps, TooltipRootProps } from "../types";
 import { mergeDefaults } from "./utils";
@@ -18,8 +10,9 @@ const DEFAULT_OFFSET = { x: 8, y: 8 };
 /**
  * Creates a tooltip for any Lightweight Charts instance.
  *
- * This hook handles all tooltip lifecycle, positioning, and rendering logic.
- * It can be used with TimeChart, PriceChart, YieldCurveChart, or any custom chart type.
+ * This hook handles all tooltip lifecycle, positioning, and rendering logic, and returns the
+ * tooltip's JSX: a portal into the chart's element, rendered under the component that calls it
+ * (so app context reaches the tooltip content). It can be used with any chart type.
  *
  * The generic constraint ensures the chart has the required methods (chartElement,
  * subscribeCrosshairMove, unsubscribeCrosshairMove), but the full ChartType is preserved
@@ -32,8 +25,7 @@ const DEFAULT_OFFSET = { x: 8, y: 8 };
  * ```tsx
  * const Tooltip = (props: TooltipProps<Time, IChartApi>) => {
  *   const { chart } = useTimeChart();
- *   createTooltip(chart, props);
- *   return null;
+ *   return createTooltip(chart, props);
  * };
  * ```
  */
@@ -51,11 +43,6 @@ export function createTooltip<HorzScaleItem>(
     },
     props,
   );
-
-  let tooltipRoot!: HTMLDivElement;
-  // The tooltip mounts under this owner: an effect's apply phase has none of its own, and this
-  // one carries the app's context to the tooltip content.
-  const owner = getOwner();
 
   const [visible, setVisible] = createSignal(false);
   // Unset until the crosshair first enters the chart; the tooltip renders only once it is set.
@@ -110,7 +97,6 @@ export function createTooltip<HorzScaleItem>(
 
     return (
       <div
-        ref={(el) => (tooltipRoot = el)}
         id={_props.id}
         class={_props.class}
         style={{
@@ -132,27 +118,20 @@ export function createTooltip<HorzScaleItem>(
     );
   };
 
-  // Mounted into the chart's own element once the chart exists.
   createEffect(
     () => chart(),
     (instance) => {
       instance.subscribeCrosshairMove(onCrosshairMove);
-      const dispose = runWithOwner(owner, () =>
-        render(
-          () => (
-            <Show when={visible() ? tooltipProps() : undefined}>
-              {(data) => <TooltipRoot data={data()} />}
-            </Show>
-          ),
-          instance.chartElement(),
-        ),
-      );
-
-      return () => {
-        instance.unsubscribeCrosshairMove(onCrosshairMove);
-        dispose();
-        tooltipRoot?.remove();
-      };
+      return () => instance.unsubscribeCrosshairMove(onCrosshairMove);
     },
+  );
+
+  // Rendered into the chart's own element, once the chart exists.
+  return (
+    <Portal mount={chart().chartElement()}>
+      <Show when={visible() ? tooltipProps() : undefined}>
+        {(data) => <TooltipRoot data={data()} />}
+      </Show>
+    </Portal>
   );
 }
