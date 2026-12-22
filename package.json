@@ -61,7 +61,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "pkg:changeset": "changeset",
-    "pkg:version": "changeset version",
+    "pkg:version": "changeset version && node scripts/sync-jsr-version.mjs && oxfmt jsr.json CHANGELOG.md",
     "pkg:publish": "bun run build && changeset publish",
     "pkg:publish:web": "bun run build && (npm whoami >/dev/null 2>&1 || npm login --auth-type=web) && npm publish --auth-type=web",
     "pkg:publish:jsr": "bun run build && bunx jsr publish",
