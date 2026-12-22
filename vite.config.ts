@@ -6,7 +6,7 @@ import { configDefaults, defineConfig as defineVitestConfig } from "vitest/confi
 const TEST_EXCLUDES = [...configDefaults.exclude, "src/index.tsx", "playground"];
 const COVERAGE_EXCLUDE = [...TEST_EXCLUDES, "**/*.test.{ts,tsx}", "**/*.test-d.{ts,tsx}"];
 
-const viteConfig = defineViteConfig({
+const viteConfig = defineViteConfig(({ command }) => ({
   plugins: [tailwindcss(), solidPlugin()],
   server: {
     port: 3000,
@@ -15,9 +15,10 @@ const viteConfig = defineViteConfig({
     target: "esnext",
   },
   resolve: {
-    conditions: ["development", "browser"],
+    // Solid's development build, with its diagnostics, for development and tests only.
+    conditions: command === "build" ? ["browser"] : ["development", "browser"],
   },
-});
+}));
 
 const vitestConfig = defineVitestConfig({
   test: {
@@ -60,4 +61,4 @@ const vitestConfig = defineVitestConfig({
   },
 });
 
-export default mergeConfig(viteConfig, vitestConfig);
+export default defineViteConfig((env) => mergeConfig(viteConfig(env), vitestConfig));
