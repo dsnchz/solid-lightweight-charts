@@ -55,6 +55,7 @@
   },
   "scripts": {
     "build": "tsdown",
+    "build:playground": "vite build",
     "build:watch": "tsdown --watch",
     "format": "oxfmt --check",
     "format:fix": "oxfmt",

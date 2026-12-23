@@ -6,17 +6,21 @@ import { configDefaults, defineConfig as defineVitestConfig } from "vitest/confi
 const TEST_EXCLUDES = [...configDefaults.exclude, "src/index.tsx", "playground"];
 const COVERAGE_EXCLUDE = [...TEST_EXCLUDES, "**/*.test.{ts,tsx}", "**/*.test-d.{ts,tsx}"];
 
-const viteConfig = defineViteConfig(({ command }) => ({
+const viteConfig = defineViteConfig(({ command, isPreview }) => ({
+  // `vite build` builds the playground, which GitHub Pages serves under /solid-lightweight-charts/,
+  // and `vite preview` serves that build the same way. (tsdown builds the library, into dist.)
+  base: command === "build" || isPreview ? "/solid-lightweight-charts/" : "/",
   plugins: [tailwindcss(), solidPlugin()],
   server: {
     port: 3000,
   },
   build: {
     target: "esnext",
+    outDir: "playground/dist",
   },
   resolve: {
     // Solid's development build, with its diagnostics, for development and tests only.
-    conditions: command === "build" ? ["browser"] : ["development", "browser"],
+    conditions: command === "build" || isPreview ? ["browser"] : ["development", "browser"],
   },
 }));
 

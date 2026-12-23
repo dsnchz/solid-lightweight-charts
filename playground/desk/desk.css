@@ -1,0 +1,341 @@
+.desk {
+  --ink: #0d0913;
+  --raised: #171021;
+  --edge: rgb(255 255 255 / 9%);
+  --text: #efe9f7;
+  --quiet: #9d92ae;
+  --buy: #74f0c9;
+  --sell: #ffc2dc;
+  --hot: #fcb434;
+  display: grid;
+  grid-template: "header header" auto "big aside" minmax(0, 1fr) "markets markets" 104px / minmax(
+      0,
+      1fr
+    ) 300px;
+  height: 100dvh;
+  color: var(--text);
+  background: var(--ink);
+  font:
+    13px/1.4 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.desk *,
+.desk *::before {
+  box-sizing: border-box;
+}
+.desk :is(h1, h2, h3, p) {
+  margin: 0;
+  font-size: inherit;
+}
+.desk .fill {
+  width: 100%;
+  height: 100%;
+}
+.desk .up {
+  color: var(--buy);
+}
+.desk .down {
+  color: var(--sell);
+}
+.desk :is(nav a, button:not(.small)) {
+  font: inherit;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  background: rgb(255 255 255 / 7%);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+.desk :is(nav a, button:not(.small)):hover {
+  background: rgb(255 255 255 / 15%);
+}
+.desk button[aria-pressed="true"]:not(.small) {
+  color: var(--ink);
+  background: var(--text);
+}
+.desk :focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: 2px;
+}
+
+.desk > header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.desk h1 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.desk > header p {
+  color: var(--quiet);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk nav {
+  display: flex;
+  gap: 6px;
+}
+.desk nav .install {
+  color: var(--ink);
+  background: var(--hot);
+}
+.desk nav .install:hover {
+  background: #ffd07c;
+}
+
+.desk .big {
+  grid-area: big;
+  position: relative;
+  min-width: 0;
+}
+.desk .chart {
+  position: absolute;
+  inset: 0;
+}
+.desk :is(.quote, .looks, .deal, .hint) {
+  position: absolute;
+  z-index: 5;
+}
+.desk .quote {
+  top: 12px;
+  left: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  pointer-events: none;
+  text-shadow:
+    0 0 10px var(--ink),
+    0 0 4px var(--ink);
+}
+.desk h2 {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.desk .quote strong {
+  font-size: 26px;
+  font-weight: 450;
+}
+.desk .quote .mine {
+  color: var(--hot);
+}
+.desk .looks {
+  top: 12px;
+  right: 206px;
+  display: flex;
+  gap: 8px;
+}
+.desk [role="group"] {
+  display: flex;
+  border-radius: 6px;
+  background: rgb(23 16 33 / 85%);
+}
+.desk .looks > button:not([aria-pressed="true"]),
+.desk .deal > button {
+  background: rgb(38 28 53 / 92%);
+}
+.desk .hint {
+  top: 58px;
+  left: 16px;
+  padding: 7px 12px;
+  color: var(--ink);
+  background: var(--hot);
+  border-radius: 6px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.desk .deal {
+  left: 50%;
+  bottom: 21%;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+.desk .deal .buy,
+.desk .deal .sell {
+  color: var(--ink);
+  font-weight: 650;
+}
+.desk .deal .buy,
+.desk .deal .buy:hover {
+  background: var(--buy);
+}
+.desk .deal .sell,
+.desk .deal .sell:hover {
+  background: var(--sell);
+}
+.desk .deal :is(.buy, .sell):active {
+  transform: translateY(1px);
+}
+/* Clear of the pane for the visitor's result, once there is one. */
+.desk .big.traded .deal {
+  bottom: 29%;
+}
+.desk .tip {
+  display: grid;
+  padding: 7px 10px;
+  color: var(--text);
+  background: rgb(23 16 33 / 94%);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.desk aside {
+  grid-area: aside;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  border-left: 1px solid var(--edge);
+}
+.desk aside section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 14px;
+}
+.desk aside section + section {
+  border-top: 1px solid var(--edge);
+}
+.desk aside h3 {
+  color: var(--quiet);
+  font-weight: 500;
+}
+.desk aside .fill {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.desk hr {
+  width: 100%;
+  margin: 3px 0;
+  border: 0;
+}
+.desk .rung {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  line-height: 17px;
+}
+.desk .rung i {
+  position: absolute;
+  inset: 1px 0 1px auto;
+  opacity: 0.2;
+  background: currentcolor;
+}
+.desk .rung.buy {
+  color: var(--buy);
+}
+.desk .rung.sell {
+  color: var(--sell);
+}
+.desk .rung.mine {
+  outline: 1px solid var(--hot);
+}
+
+.desk .markets {
+  grid-area: markets;
+  display: grid;
+  grid-auto-columns: minmax(118px, 1fr);
+  grid-auto-flow: column;
+  overflow-x: auto;
+  border-top: 1px solid var(--edge);
+}
+.desk .small {
+  display: grid;
+  grid-template: "name change" auto "price price" auto "chart chart" minmax(0, 1fr) / 1fr auto;
+  min-width: 0;
+  padding: 8px 10px 4px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  cursor: pointer;
+}
+.desk .small:hover {
+  background: var(--raised);
+}
+.desk .small[aria-pressed="true"] {
+  background: #281b3a;
+  box-shadow: inset 0 2px var(--hot);
+}
+.desk .small span {
+  grid-area: price;
+  color: var(--quiet);
+}
+.desk .small em {
+  grid-area: change;
+  font-style: normal;
+}
+.desk .small .fill {
+  grid-area: chart;
+  min-height: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 860px) {
+  .desk {
+    grid-template: "header" auto "big" minmax(0, 1fr) "markets" 96px / minmax(0, 1fr);
+  }
+  .desk > header {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .desk h1 {
+    flex: 1;
+  }
+  .desk > header p,
+  .desk aside,
+  .desk nav .install,
+  .desk nav a:first-child {
+    display: none;
+  }
+  .desk .quote {
+    left: 12px;
+    gap: 8px;
+  }
+  .desk h2,
+  .desk .quote strong {
+    font-size: 19px;
+  }
+  .desk .quote .mine {
+    position: absolute;
+    top: 26px;
+    left: 0;
+    white-space: nowrap;
+  }
+  .desk .looks {
+    top: auto;
+    bottom: calc(29% + 40px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  .desk .looks > button,
+  .desk .looks > [role="group"]:first-child {
+    display: none;
+  }
+  .desk .hint {
+    right: 70px;
+    left: 12px;
+  }
+  .desk .big .deal {
+    bottom: 29%;
+    gap: 4px;
+  }
+  .desk .deal > button:nth-last-child(-n + 2) {
+    display: none;
+  }
+}

@@ -1,10 +1,9 @@
 import { createRouter, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { For, type ParentProps } from "solid-js";
+import { For, lazy, Loading, type ParentProps, Show } from "solid-js";
 
 import { DynamicExample } from "./pages/DynamicExample";
 import { EventsExample } from "./pages/EventsExample";
-import { Home } from "./pages/Home";
 import { PanePrimitivesExample } from "./pages/PanePrimitivesExample";
 import { PerformanceExample } from "./pages/PerformanceExample";
 import { PriceChartExample } from "./pages/PriceChartExample";
@@ -12,6 +11,12 @@ import { SeriesPrimitivesExample } from "./pages/SeriesPrimitivesExample";
 import { TimeChartExample } from "./pages/TimeChartExample";
 import { TooltipExample } from "./pages/TooltipExample";
 import { YieldCurveChartExample } from "./pages/YieldCurveChartExample";
+
+// The desk runs a whole exchange: the examples do without it.
+const Desk = lazy(() => import("./desk/Desk").then(({ Desk }) => ({ default: Desk })));
+
+/** "/solid-lightweight-charts" on GitHub Pages, "" in development. */
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 type ExamplePage = {
   readonly path: string;
@@ -78,8 +83,9 @@ const examples: ExamplePage[] = [
 ];
 
 const Router = createRouter({
+  base: BASE,
   routes: [
-    { path: "/", component: Home },
+    { path: "/", component: () => <Desk /> },
     ...examples.map((example) => ({ path: example.path, component: example.component })),
   ],
 });
@@ -92,7 +98,7 @@ function Navigation() {
     <aside class="w-64 bg-gray-800 text-white h-screen fixed left-0 top-0 overflow-y-auto">
       <div class="p-4">
         <h1 class="text-2xl font-bold mb-6">
-          <a href="/" class="hover:text-gray-300">
+          <a href={`${BASE}/`} class="hover:text-gray-300">
             Solid Lightweight Charts
           </a>
         </h1>
@@ -106,10 +112,10 @@ function Navigation() {
                 <For each={examples.filter((ex) => ex.category === category)}>
                   {(example) => (
                     <a
-                      href={example.path}
+                      href={`${BASE}${example.path}`}
                       class={[
                         "block px-4 py-2 text-sm rounded hover:bg-gray-700 transition-colors",
-                        { "bg-gray-700": location.pathname === example.path },
+                        { "bg-gray-700": location.pathname === `${BASE}${example.path}` },
                       ]}
                     >
                       {example.name}
@@ -126,11 +132,21 @@ function Navigation() {
 }
 
 function RootLayout(props: ParentProps) {
+  const location = useLocation();
+  const isDesk = () => location.pathname.replace(/\/$/, "") === BASE;
+
   return (
-    <div class="min-h-screen bg-gray-50">
-      <Navigation />
-      <main class="ml-64 p-8">{props.children}</main>
-    </div>
+    <Loading>
+      <Show
+        when={!isDesk()}
+        fallback={<div class="min-h-screen bg-[#0d0913]">{props.children}</div>}
+      >
+        <div class="min-h-screen bg-gray-50">
+          <Navigation />
+          <main class="ml-64 p-8">{props.children}</main>
+        </div>
+      </Show>
+    </Loading>
   );
 }
 

@@ -14,7 +14,9 @@
 
 > A fully typed SolidJS wrapper around TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts), providing declarative, reactive charting with support for time series, price, and yield curve data.
 
-![Solid Lightweight Charts Showcase](assets/solid-lightweight-charts-showcase.png)
+[![A trading desk made with solid-lightweight-charts](assets/solid-lightweight-charts-desk.png)](https://dsnchz.github.io/solid-lightweight-charts/)
+
+**[Try it live](https://dsnchz.github.io/solid-lightweight-charts/)**
 
 ## 📋 Table of Contents
 
@@ -623,7 +625,9 @@ const watermark = new WatermarkPrimitive("DEMO CHART");
 
 ## 🛠 Playground & Examples
 
-See [`playground/App.tsx`](./playground/App.tsx) for a complete working showcase with live interactive examples:
+**[Open the playground](https://dsnchz.github.io/solid-lightweight-charts/)**
+
+Its first page is a trading desk for ten invented markets, each with a real order book and matching engine running in your browser: 13 live charts, all three chart types, a heat map of the waiting orders drawn as a custom series, and orders you can place and drag on the chart ([code](./playground/desk)). The examples behind it show one feature each:
 
 **Core Chart Types:**
 
