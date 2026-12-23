@@ -1,5 +1,11 @@
 # @dschz/solid-lightweight-charts
 
+## 1.0.1
+
+### Patch Changes
+
+- 18790eb: Fixed: two `STRICT_READ_UNTRACKED` warnings in development, repeated at every update of the data: one for any series with an `onSetData` handler, and one for a chart with a `Tooltip` whose data changes while the mouse is over it.
+
 ## 1.0.0
 
 ### Major Changes
