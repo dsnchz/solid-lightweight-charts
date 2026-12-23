@@ -14,7 +14,7 @@
 
 > A fully typed SolidJS wrapper around TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts), providing declarative, reactive charting with support for time series, price, and yield curve data.
 
-[![A trading desk made with solid-lightweight-charts](assets/solid-lightweight-charts-desk.png)](https://dsnchz.github.io/solid-lightweight-charts/)
+[![A trading desk made with solid-lightweight-charts](https://raw.githubusercontent.com/dsnchz/solid-lightweight-charts/HEAD/assets/solid-lightweight-charts-desk.png)](https://dsnchz.github.io/solid-lightweight-charts/)
 
 **[Try it live](https://dsnchz.github.io/solid-lightweight-charts/)**
 
