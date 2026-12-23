@@ -420,6 +420,27 @@ describe("CHART: TimeChart", () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
+    test("shows without Solid dev warnings while a series' data is being set", async () => {
+      // With the mouse over a chart, Lightweight Charts reports the crosshair from inside
+      // `setData` too, which runs in the series' effect.
+      const warn = vi.spyOn(console, "warn");
+      onTestFinished(() => warn.mockRestore());
+
+      const [data, setData] = createSignal([{ time: "2023-01-01", value: 100 }]);
+      const crosshair: { move?: (x: number, y: number) => void } = {};
+      const { findByText, moveTo } = await withCrosshair(() => (
+        <>
+          <TimeChart.Series type="Line" data={data()} onSetData={() => crosshair.move?.(10, 20)} />
+          <TimeChart.Tooltip>{() => <span>tip</span>}</TimeChart.Tooltip>
+        </>
+      ));
+      crosshair.move = moveTo;
+      setData([{ time: "2023-01-01", value: 101 }]);
+      await findByText("tip");
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
     test("an offset for one axis keeps the default for the other", async () => {
       const { findByText, moveTo } = await withCrosshair(() => (
         <TimeChart.Tooltip offset={{ x: 20 }}>{() => <span>tip</span>}</TimeChart.Tooltip>
@@ -531,6 +552,27 @@ describe("CHART: TimeChart", () => {
       const canvases = container.querySelectorAll("canvas");
       expect(canvases.length).toBeGreaterThan(1);
     });
+  });
+
+  test("onSetData gets the chart, without a Solid dev warning", async () => {
+    const warn = vi.spyOn(console, "warn");
+    onTestFinished(() => warn.mockRestore());
+
+    let created: IChartApi | undefined;
+    const charts: unknown[] = [];
+    render(() => (
+      <TimeChart onCreateChart={(chart) => (created = chart)}>
+        <TimeChart.Series
+          type="Line"
+          data={[{ time: "2023-01-01", value: 100 }]}
+          onSetData={({ chart }) => charts.push(chart)}
+        />
+      </TimeChart>
+    ));
+    await waitFor(() => expect(charts).toHaveLength(1));
+
+    expect(charts[0]).toBe(created);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   test("calls onSetData when series data is set", async () => {

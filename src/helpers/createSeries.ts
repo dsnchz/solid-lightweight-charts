@@ -129,7 +129,7 @@ export function createSeries<
     {
       effect: ({ api, data, markers }) => {
         api.setData(data);
-        _props.onSetData?.({ chart: chart(), series: api, data });
+        _props.onSetData?.({ chart: untrack(chart), series: api, data });
 
         if (markersPlugin) {
           markersPlugin.setMarkers(markers);

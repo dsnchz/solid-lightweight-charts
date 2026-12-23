@@ -1,6 +1,6 @@
 import { type JSX, Portal } from "@solidjs/web";
 import type { MouseEventParams } from "lightweight-charts";
-import { type Accessor, createEffect, createMemo, createSignal, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { TooltipChartApi, TooltipProps, TooltipRootProps } from "../types";
 import { mergeDefaults } from "./utils";
@@ -49,7 +49,9 @@ export function createTooltip<HorzScaleItem>(
   const [tooltipProps, setTooltipProps] = createSignal<TooltipProps<HorzScaleItem>>();
 
   const onCrosshairMove = (param: MouseEventParams<HorzScaleItem>) => {
-    const container = chart().chartElement();
+    // Untracked: the chart also calls this while a series' data is being set, in an effect.
+    const host = untrack(chart);
+    const container = host.chartElement();
 
     const outOfBounds =
       !param.point ||
@@ -70,7 +72,7 @@ export function createTooltip<HorzScaleItem>(
 
     // At this point, we know point and time are defined due to the out-of-bounds check above
     setTooltipProps({
-      chart: chart(),
+      chart: host,
       seriesData: param.seriesData,
       point: param.point!,
       time: param.time!,
